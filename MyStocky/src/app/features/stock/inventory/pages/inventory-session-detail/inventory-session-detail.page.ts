@@ -7,16 +7,14 @@ import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { AuthSessionService } from '@core/services/auth-session.service';
 import { SkeletonListComponent } from '@shared/ui/skeleton-list.component';
 import { ErrorStateComponent } from '@shared/ui/error-state.component';
-import { KpiCardComponent } from '@shared/ui/kpi-card.component';
 import { ConfirmModalComponent } from '@shared/ui/confirm-modal.component';
 import { SmpButtonComponent } from '@shared/ui/smp-button.component';
+import { SmpIconComponent } from '@shared/ui/smp-icon.component';
 import { ToastService } from '@core/services/toast.service';
 import { InventorySessionStore } from '../../stores/inventory-session.store';
 import { InventorySessionStatus } from '../../models/inventory-session-status.enum';
 import { InventoryStatusBadgeComponent } from '../../components/inventory-status-badge/inventory-status-badge.component';
-import { InventorySummaryComponent } from '../../components/inventory-summary/inventory-summary.component';
 import { InventoryLineTableComponent } from '../../components/inventory-line-table/inventory-line-table.component';
-import { InventoryDifferenceChipComponent } from '../../components/inventory-difference-chip/inventory-difference-chip.component';
 
 interface TimelineStepItem {
   key: string;
@@ -34,9 +32,8 @@ interface TimelineStepItem {
   imports: [
     CommonModule, FormsModule, RouterLink, TranslatePipe,
     SkeletonListComponent, ErrorStateComponent,
-    KpiCardComponent, ConfirmModalComponent, SmpButtonComponent,
-    InventoryStatusBadgeComponent, InventorySummaryComponent,
-    InventoryLineTableComponent, InventoryDifferenceChipComponent,
+    ConfirmModalComponent, SmpButtonComponent, SmpIconComponent,
+    InventoryStatusBadgeComponent, InventoryLineTableComponent,
   ],
   template: `
     @if (store.loading()) {
@@ -49,139 +46,121 @@ interface TimelineStepItem {
         (retry)="retry()"
       />
     } @else if (session()) {
-      <div class="detail-header">
-        <div class="header-top">
+      <header class="detail-header">
+        <div class="header-copy">
           <a class="back-link" routerLink="/app/stock/inventory">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            {{ 'inventory.session.backToList' | translate }}
+            <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+            <span>{{ 'inventory.session.backToList' | translate }}</span>
           </a>
-        </div>
-
-        <div class="header-main">
           <div class="header-identity">
             <h1 class="session-title">{{ session()!.sessionNumber }}</h1>
             <app-inventory-status-badge
               [status]="session()!.status"
-              [label]="statusLabel()!"
+              [label]="statusLabel()"
             />
           </div>
           <p class="session-desc">{{ 'inventory.session.detail.desc' | translate }}</p>
         </div>
 
         <div class="header-actions">
+          <a smpButton variant="secondary" size="sm" [routerLink]="['/app/stock/inventory', session()!.id, 'variances']">
+            <smp-icon name="scale" size="xs" />
+            {{ 'inventory.session.variances.open_link' | translate }}
+          </a>
+          <a smpButton variant="secondary" size="sm" [routerLink]="['/app/stock/inventory', session()!.id, 'documents']">
+            <smp-icon name="file-text" size="xs" />
+            {{ 'inventory.session.documents.open_link' | translate }}
+          </a>
+
           @if (isAdmin()) {
             @if (session()!.status === InventorySessionStatus.DRAFT) {
-              <button smpButton variant="primary" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onOpen()">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <button smpButton variant="primary" size="sm" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onOpen()">
+                <smp-icon name="play" size="xs" />
                 {{ 'inventory.session.action.start_count' | translate }}
               </button>
             }
             @if (session()!.status === InventorySessionStatus.OPEN || session()!.status === InventorySessionStatus.COUNTING) {
-              <a class="smp-action-primary smp-action-sm" [routerLink]="['/app/stock/inventory', session()!.id, 'count']">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><rect x="3" y="3" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M6 8h4M8 6v4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <a smpButton variant="primary" size="sm" [routerLink]="['/app/stock/inventory', session()!.id, 'count']">
+                <smp-icon name="clipboard-list" size="xs" />
                 {{ 'inventory.session.action.count' | translate }}
               </a>
             }
             @if (session()!.status === InventorySessionStatus.COUNTING) {
               @if (allCounted()) {
-                <button smpButton variant="primary" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onSubmit()">
-                  <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                <button smpButton variant="primary" size="sm" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onSubmit()">
+                  <smp-icon name="check" size="xs" />
                   {{ 'inventory.session.action.save_count' | translate }}
                 </button>
               } @else {
-                <span class="action-btn action-disabled-hint" [title]="'inventory.session.detail.counting_incomplete_hint' | translate">
-                  ⏳ {{ countedCount() }} / {{ session()!.lines.length }} {{ 'inventory.session.detail.counted_hint' | translate }}
+                <span class="progress-hint" [title]="'inventory.session.detail.counting_incomplete_hint' | translate">
+                  <smp-icon name="clock" size="xs" />
+                  {{ countedCount() }} / {{ session()!.lines.length }} {{ 'inventory.session.detail.counted_hint' | translate }}
                 </span>
               }
             }
             @if (session()!.status === InventorySessionStatus.REVIEW) {
-              <a class="smp-action-primary smp-action-sm" [routerLink]="['/app/stock/inventory', session()!.id, 'review']">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M3 8l3.5 3.5L13 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <a smpButton variant="primary" size="sm" [routerLink]="['/app/stock/inventory', session()!.id, 'review']">
+                <smp-icon name="check-circle-2" size="xs" />
                 {{ 'inventory.session.action.review' | translate }}
               </a>
             }
             @if (canCancel()) {
-              <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onCancel()">
-                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+              <button smpButton variant="danger" size="sm" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onCancel()">
+                <smp-icon name="x-circle" size="xs" />
                 {{ 'inventory.session.action.cancel' | translate }}
               </button>
             }
           }
         </div>
-      </div>
+      </header>
 
-      <div class="detail-kpis">
-        <div class="kpi-card">
-          <div class="kpi-icon kpi-primary">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><rect x="3" y="3" width="14" height="14" rx="2" stroke="currentColor" stroke-width="1.5"/><path d="M7 10h6M10 7v6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </div>
-          <div class="kpi-content">
-            <span class="kpi-value">{{ session()!.totalExpected | number }}</span>
-            <span class="kpi-label">{{ 'inventory.session.detail.kpi_expected' | translate }}</span>
-          </div>
+      <section class="detail-kpis">
+        <div class="kpi-cell">
+          <span class="kpi-label">{{ 'inventory.session.detail.kpi_expected' | translate }}</span>
+          <strong class="kpi-value">{{ session()!.totalExpected | number }}</strong>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-icon kpi-counted">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M4 10l4 4 8-8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          </div>
-          <div class="kpi-content">
-            <span class="kpi-value">{{ session()!.totalCounted | number }}</span>
-            <span class="kpi-label">{{ 'inventory.session.detail.kpi_counted' | translate }}</span>
-          </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">{{ 'inventory.session.detail.kpi_counted' | translate }}</span>
+          <strong class="kpi-value">{{ session()!.totalCounted | number }}</strong>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-icon" [class]="diffIconClass()">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-          </div>
-          <div class="kpi-content">
-            <span class="kpi-value">{{ session()!.totalDifference >= 0 ? '+' : '' }}{{ session()!.totalDifference | number }}</span>
-            <span class="kpi-label">{{ 'inventory.session.detail.kpi_difference' | translate }}</span>
-          </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">{{ 'inventory.session.detail.kpi_difference' | translate }}</span>
+          <strong class="kpi-value" [ngClass]="diffTextClass()">
+            {{ session()!.totalDifference > 0 ? '+' : '' }}{{ session()!.totalDifference | number }}
+          </strong>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-icon kpi-lines">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="none"><path d="M3 5h14M3 10h14M3 15h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          </div>
-          <div class="kpi-content">
-            <span class="kpi-value">{{ session()!.lines.length }}</span>
-            <span class="kpi-label">{{ 'inventory.session.detail.lines_count' | translate }}</span>
-          </div>
+        <div class="kpi-cell">
+          <span class="kpi-label">{{ 'inventory.session.detail.lines_count' | translate }}</span>
+          <strong class="kpi-value">{{ countedCount() }} / {{ session()!.lines.length }}</strong>
         </div>
-      </div>
+      </section>
 
       <div class="detail-layout">
         <div class="detail-main">
-          <div class="section-card">
+          <section class="section-card lines-card">
             <div class="section-header">
               <div class="section-header-title">
                 <h3>{{ 'inventory.session.detail.lines_title' | translate }}</h3>
-                <span class="section-badge">{{ filteredLines().length }} / {{ session()!.lines.length }}</span>
+                <span class="section-count">{{ filteredLines().length }} / {{ session()!.lines.length }}</span>
               </div>
 
               @if (availableLocations().length > 1) {
-                <div class="lines-filter-toolbar">
-                  <select
-                    class="smp-select loc-select"
-                    [ngModel]="selectedLocationFilter()"
-                    (ngModelChange)="selectedLocationFilter.set($event)"
-                  >
-                    <option value="ALL">{{ 'inventory.session.detail.filter_all_locations' | translate }} ({{ session()!.lines.length }})</option>
-                    @for (loc of availableLocations(); track loc) {
-                      <option [value]="loc">📍 {{ loc }} ({{ getLocationLineCount(loc) }})</option>
-                    }
-                  </select>
-                </div>
+                <select
+                  class="loc-select"
+                  [ngModel]="selectedLocationFilter()"
+                  (ngModelChange)="selectedLocationFilter.set($event)"
+                >
+                  <option value="ALL">{{ 'inventory.session.detail.filter_all_locations' | translate }} ({{ session()!.lines.length }})</option>
+                  @for (loc of availableLocations(); track loc) {
+                    <option [value]="loc">{{ loc }} ({{ getLocationLineCount(loc) }})</option>
+                  }
+                </select>
               }
             </div>
 
             @if (filteredLines().length === 0) {
               <div class="empty-lines">
-                <div class="empty-icon">
-                  <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-                    <rect x="8" y="8" width="32" height="32" rx="4" stroke="currentColor" stroke-width="2" fill="none"/>
-                    <path d="M16 20h16M16 28h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="0.3"/>
-                  </svg>
-                </div>
+                <smp-icon name="clipboard-list" size="xl" />
                 <h4>{{ 'inventory.session.detail.empty_lines_title' | translate }}</h4>
                 <p>{{ 'inventory.session.detail.empty_lines_desc' | translate }}</p>
               </div>
@@ -191,65 +170,71 @@ interface TimelineStepItem {
                 [showCountInput]="false"
               />
             }
-          </div>
+          </section>
         </div>
 
-        <div class="detail-sidebar">
-          <!-- Timeline Card -->
-          <div class="section-card">
+        <aside class="detail-sidebar">
+          <section class="section-card">
             <div class="section-header">
               <h3>{{ 'inventory.session.detail.timeline_title' | translate }}</h3>
             </div>
 
             @if (isCancelled()) {
-              <div class="cancelled-banner">
-                <div class="cancelled-badge">✕ {{ 'inventory.session.status_cancelled' | translate }}</div>
-                <div class="cancelled-date" *ngIf="session()!.cancelledAt">
-                  {{ session()!.cancelledAt | date:'medium' }}
+              <div class="cancelled-banner" role="alert">
+                <div class="cancelled-head">
+                  <smp-icon name="x-circle" size="sm" />
+                  <span>{{ 'inventory.session.status_cancelled' | translate }}</span>
                 </div>
-                <div class="cancelled-reason" *ngIf="session()!.cancelReason">
-                  <strong>{{ 'inventory.session.review.reason_label' | translate }} :</strong> {{ session()!.cancelReason }}
-                </div>
+                @if (session()!.cancelledAt) {
+                  <div class="cancelled-date">{{ session()!.cancelledAt | date:'medium' }}</div>
+                }
+                @if (session()!.cancelReason) {
+                  <div class="cancelled-reason">
+                    <strong>{{ 'inventory.session.review.reason_label' | translate }} :</strong> {{ session()!.cancelReason }}
+                  </div>
+                }
               </div>
             }
 
-            <div class="vertical-timeline">
+            <ol class="vertical-timeline">
               @for (step of timelineSteps(); track step.key; let last = $last) {
-                <div class="v-step" [class.completed]="step.completed" [class.current]="step.current" [class.disabled]="!step.completed && !step.current">
+                <li
+                  class="v-step"
+                  [class.completed]="step.completed"
+                  [class.current]="step.current"
+                  [class.disabled]="!step.completed && !step.current"
+                >
                   <div class="v-step-marker-col">
                     <span class="v-step-marker">
                       @if (step.completed) {
-                        ✓
+                        <smp-icon name="check" size="xs" />
                       } @else {
                         {{ step.number }}
                       }
                     </span>
-                    <span class="v-step-line" *ngIf="!last" [class.active]="step.completed"></span>
+                    @if (!last) {
+                      <span class="v-step-line" [class.active]="step.completed"></span>
+                    }
                   </div>
                   <div class="v-step-content">
                     <span class="v-step-title">{{ step.title }}</span>
-                    <span class="v-step-desc" *ngIf="step.date">{{ step.date | date:'short' }}</span>
+                    @if (step.date) {
+                      <span class="v-step-desc">{{ step.date | date:'short' }}</span>
+                    }
                   </div>
-                </div>
+                </li>
               }
-            </div>
-          </div>
+            </ol>
+          </section>
 
-          <!-- Session Metadata Card -->
-          <div class="section-card session-info">
+          <section class="section-card">
             <div class="section-header">
               <h3>{{ 'inventory.session.sessionInfo' | translate }}</h3>
             </div>
             <div class="info-grid">
               <div class="info-row">
                 <span class="info-label">{{ 'inventory.session.col_scope' | translate }}</span>
-                <span class="info-value">
-                  @if (session()!.scope === 'LOCATION') {
-                    <span class="scope-pill">📍 {{ session()!.scopeLocationCode || ('inventory.session.scope_location' | translate) }}</span>
-                  } @else {
-                    {{ 'inventory.session.scope_full' | translate }}
-                  }
-                </span>
+                <span class="info-value">{{ scopeLabel() }}</span>
               </div>
               <div class="info-row">
                 <span class="info-label">{{ 'inventory.session.col_user' | translate }}</span>
@@ -257,18 +242,18 @@ interface TimelineStepItem {
               </div>
               <div class="info-row">
                 <span class="info-label">{{ 'inventory.session.col_date' | translate }}</span>
-                <span class="info-value">{{ session()!.createdAt | date:'medium' }}</span>
+                <span class="info-value tabular">{{ session()!.createdAt | date:'medium' }}</span>
               </div>
               @if (session()!.approvedAt) {
                 <div class="info-row">
                   <span class="info-label">{{ 'inventory.session.detail.timeline_approved' | translate }}</span>
-                  <span class="info-value text-success font-semibold">{{ session()!.approvedAt | date:'medium' }}</span>
+                  <span class="info-value text-success tabular">{{ session()!.approvedAt | date:'medium' }}</span>
                 </div>
               }
               @if (session()!.cancelledAt) {
                 <div class="info-row">
                   <span class="info-label">{{ 'inventory.session.status_cancelled' | translate }}</span>
-                  <span class="info-value text-danger font-semibold">{{ session()!.cancelledAt | date:'medium' }}</span>
+                  <span class="info-value text-danger tabular">{{ session()!.cancelledAt | date:'medium' }}</span>
                 </div>
               }
               @if (session()!.cancelReason) {
@@ -284,8 +269,8 @@ interface TimelineStepItem {
                 </div>
               }
             </div>
-          </div>
-        </div>
+          </section>
+        </aside>
       </div>
     }
 
@@ -300,374 +285,388 @@ interface TimelineStepItem {
       (confirm)="confirmSubmit()"
       (cancel)="showConfirmSubmit.set(false)"
     />
+
+    @if (showCancelModal()) {
+      <div class="modal-overlay" (click)="closeCancelModal()">
+        <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          <h3>{{ 'inventory.session.review.cancel_confirm_title' | translate }}</h3>
+          <p>{{ 'inventory.session.review.cancel_confirm_msg' | translate }}</p>
+          <label class="modal-field">
+            <span>{{ 'inventory.session.action.cancel_reason_optional' | translate }}</span>
+            <input
+              type="text"
+              class="modal-input"
+              name="detailCancelReason"
+              [(ngModel)]="cancelReason"
+              [placeholder]="'inventory.session.action.cancel_reason_optional' | translate"
+              (keydown.enter)="confirmCancel()"
+            />
+          </label>
+          <div class="modal-actions">
+            <button smpButton variant="secondary" type="button" [disabled]="store.saving()" (click)="closeCancelModal()">
+              {{ 'common.back' | translate }}
+            </button>
+            <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="confirmCancel()">
+              {{ 'inventory.session.action.cancel' | translate }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
   `,
   styles: [`
     :host { display: block; }
 
     .detail-header {
-      background: var(--smp-surface, #fff);
-      border: 1px solid var(--smp-border, #e8e8e8);
-      border-radius: var(--smp-radius, 10px);
-      padding: 1.5rem;
-      margin-bottom: 1.25rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
     }
-    .header-top { margin-bottom: 1rem; }
+
+    .header-copy { display: grid; gap: 4px; min-width: 0; }
+
     .back-link {
       display: inline-flex;
       align-items: center;
-      gap: 4px;
-      font-size: 0.8125rem;
-      color: var(--smp-text-muted, #888);
+      gap: 5px;
+      font-size: 0.8rem;
+      color: var(--smp-muted);
       text-decoration: none;
-      transition: color 0.15s;
+      width: fit-content;
     }
-    .back-link:hover { color: var(--smp-primary, #6366f1); }
-    .back-link svg { flex-shrink: 0; }
 
-    .header-main { margin-bottom: 1.25rem; }
+    .back-link:hover { color: var(--smp-primary); }
+
     .header-identity {
       display: flex;
       align-items: center;
-      gap: 0.75rem;
-      margin-bottom: 0.25rem;
+      gap: 10px;
+      flex-wrap: wrap;
     }
+
     .session-title {
       margin: 0;
-      font-size: 1.5rem;
+      font-size: clamp(1.18rem, 1.6vw, 1.4rem);
       font-weight: 700;
-      color: var(--smp-text, #1a1a1a);
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--smp-text);
     }
+
     .session-desc {
       margin: 0;
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #888);
+      font-size: 0.84rem;
+      color: var(--smp-muted);
     }
 
     .header-actions {
       display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
-    .action-btn {
+    .progress-hint {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 16px;
-      border-radius: 8px;
-      font-size: 0.875rem;
-      font-weight: 600;
-      border: none;
-      cursor: pointer;
-      text-decoration: none;
-      transition: all 0.15s ease;
-      white-space: nowrap;
+      padding: 6px 10px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface-soft);
+      color: var(--smp-muted);
+      font-size: 0.8rem;
+      font-variant-numeric: tabular-nums;
     }
-    .action-btn svg { flex-shrink: 0; }
-
-    .action-primary {
-      color: #fff;
-      background: var(--smp-primary, #6366f1);
-    }
-    .action-primary:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
-
-    .action-warning {
-      color: #fff;
-      background: var(--smp-warning, #f59e0b);
-    }
-    .action-warning:hover { opacity: 0.9; transform: translateY(-1px); }
-
-    .action-violet {
-      color: #fff;
-      background: #8b5cf6;
-    }
-    .action-violet:hover { opacity: 0.9; transform: translateY(-1px); }
-
-    .action-danger {
-      color: var(--smp-danger, #ef4444);
-      background: rgba(239,68,68,0.08);
-      border: 1px solid rgba(239,68,68,0.2);
-    }
-    .action-danger:hover:not(:disabled) { background: rgba(239,68,68,0.12); }
-
-    .action-disabled-hint {
-      color: var(--smp-muted, #64748b);
-      background: var(--smp-bg-subtle, #f1f5f9);
-      border: 1px solid var(--smp-border, #e2e8f0);
-      cursor: default;
-      font-size: 0.8125rem;
-    }
-
-    .action-btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
     .detail-kpis {
       display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1rem;
-      margin-bottom: 1.25rem;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      margin-bottom: 14px;
+      overflow: hidden;
     }
-    .kpi-card {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-      padding: 1rem 1.25rem;
-      background: var(--smp-surface, #fff);
-      border: 1px solid var(--smp-border, #e8e8e8);
-      border-radius: var(--smp-radius, 10px);
+
+    .kpi-cell {
+      display: grid;
+      gap: 3px;
+      padding: 12px 16px;
+      border-inline-end: 1px solid var(--smp-border);
     }
-    .kpi-icon {
-      width: 40px;
-      height: 40px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      flex-shrink: 0;
-    }
-    .kpi-primary { background: rgba(99,102,241,0.1); color: var(--smp-primary, #6366f1); }
-    .kpi-counted { background: rgba(34,197,94,0.1); color: var(--smp-success, #22c55e); }
-    .kpi-danger { background: rgba(239,68,68,0.1); color: var(--smp-danger, #ef4444); }
-    .kpi-warning { background: rgba(245,158,11,0.1); color: var(--smp-warning, #f59e0b); }
-    .kpi-lines { background: rgba(139,92,246,0.1); color: #8b5cf6; }
-    .kpi-content {
-      display: flex;
-      flex-direction: column;
-      gap: 2px;
-    }
+
+    .kpi-cell:last-child { border-inline-end: none; }
+    .kpi-label { font-size: 0.78rem; color: var(--smp-muted); font-weight: 500; }
     .kpi-value {
-      font-size: 1.25rem;
+      font-size: 1.45rem;
       font-weight: 700;
-      color: var(--smp-text, #1a1a1a);
-      line-height: 1;
+      letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums;
+      color: var(--smp-text);
+      line-height: 1.15;
     }
-    .kpi-label {
-      font-size: 0.75rem;
-      color: var(--smp-text-muted, #888);
-    }
+
+    .diff-ok { color: var(--smp-success-deep, var(--smp-success)); }
+    .diff-warn { color: var(--smp-warning-deep, var(--smp-warning)); }
+    .diff-bad { color: var(--smp-danger); }
 
     .detail-layout {
       display: grid;
-      grid-template-columns: 1fr 320px;
-      gap: 1.25rem;
+      grid-template-columns: minmax(0, 1fr) 320px;
+      gap: 14px;
+      align-items: start;
     }
 
     .section-card {
-      background: var(--smp-surface, #fff);
-      border: 1px solid var(--smp-border, #e8e8e8);
-      border-radius: var(--smp-radius, 10px);
-      padding: 1.25rem;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      padding: 14px 16px;
     }
+
+    .lines-card {
+      padding: 0;
+      overflow: hidden;
+    }
+
+    .lines-card .section-header {
+      padding: 12px 16px;
+      margin-bottom: 0;
+      border-bottom: 1px solid var(--smp-border);
+    }
+
     .section-header {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 1rem;
-      gap: 0.75rem;
+      gap: 10px;
       flex-wrap: wrap;
+      margin-bottom: 12px;
     }
+
     .section-header-title {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: 8px;
     }
+
     .section-header h3 {
       margin: 0;
-      font-size: 0.9375rem;
+      font-size: 0.92rem;
       font-weight: 600;
-      color: var(--smp-text, #1a1a1a);
+      color: var(--smp-text);
     }
-    .section-badge {
-      background: var(--smp-surface-soft, #f0f0f0);
-      color: var(--smp-text-muted, #666);
-      padding: 2px 8px;
-      border-radius: 10px;
-      font-size: 0.75rem;
-      font-weight: 600;
+
+    .section-count {
+      font-size: 0.78rem;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
     }
-    .lines-filter-toolbar {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
+
     .loc-select {
-      padding: 4px 8px;
-      font-size: 0.8125rem;
+      box-sizing: border-box;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--smp-border);
       border-radius: 6px;
-      border: 1px solid var(--smp-border, #d1d5db);
-      background: var(--smp-surface, #fff);
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-size: 0.84rem;
     }
 
     .empty-lines {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
+      display: grid;
+      justify-items: center;
       text-align: center;
-      padding: 2.5rem 1rem;
+      gap: 6px;
+      padding: 36px 16px;
+      color: var(--smp-muted);
     }
-    .empty-icon { color: var(--smp-text-muted, #ccc); margin-bottom: 1rem; font-size: 2rem; }
-    .empty-lines h4 {
-      margin: 0 0 0.25rem;
-      font-size: 0.9375rem;
+
+    .empty-lines h4 { margin: 4px 0 0; font-size: 0.94rem; color: var(--smp-text); }
+    .empty-lines p { margin: 0; font-size: 0.84rem; }
+
+    .detail-sidebar { display: grid; gap: 12px; }
+
+    .cancelled-banner {
+      display: grid;
+      gap: 4px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      border: 1px solid color-mix(in srgb, var(--smp-danger) 35%, var(--smp-border));
+      border-radius: 6px;
+      background: var(--smp-danger-soft);
+      color: var(--smp-danger);
+      font-size: 0.82rem;
+    }
+
+    .cancelled-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       font-weight: 600;
-      color: var(--smp-text, #1a1a1a);
-    }
-    .empty-lines p {
-      margin: 0;
-      font-size: 0.8125rem;
-      color: var(--smp-text-muted, #888);
     }
 
-    .detail-sidebar {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
+    .cancelled-date { font-size: 0.76rem; opacity: 0.9; }
+    .cancelled-reason { line-height: 1.4; }
 
-    /* Vertical Timeline Styles */
     .vertical-timeline {
-      display: flex;
-      flex-direction: column;
-      gap: 0;
-      padding: 0.5rem 0;
+      list-style: none;
+      margin: 0;
+      padding: 0;
     }
+
     .v-step {
       display: flex;
       align-items: flex-start;
-      gap: 12px;
-      min-height: 48px;
+      gap: 10px;
+      min-height: 44px;
     }
+
     .v-step-marker-col {
       display: flex;
       flex-direction: column;
       align-items: center;
       align-self: stretch;
-      width: 28px;
+      width: 24px;
     }
+
     .v-step-marker {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
+      width: 24px;
+      height: 24px;
+      border-radius: 4px;
+      border: 1px solid var(--smp-border);
       background: var(--smp-surface);
-      border: 2px solid var(--smp-border, #d1d5db);
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: grid;
+      place-items: center;
       font-size: 0.72rem;
-      font-weight: 800;
-      color: var(--smp-muted, #64748b);
+      font-weight: 700;
+      color: var(--smp-muted);
       flex-shrink: 0;
-      transition: all 0.2s ease;
     }
+
     .v-step.completed .v-step-marker {
-      background: var(--smp-success, #22c55e);
-      border-color: var(--smp-success, #22c55e);
-      color: white;
+      background: var(--smp-success-soft);
+      border-color: color-mix(in srgb, var(--smp-success) 35%, var(--smp-border));
+      color: var(--smp-success-deep, var(--smp-success));
     }
+
     .v-step.current .v-step-marker {
-      background: var(--smp-primary, #6366f1);
-      border-color: var(--smp-primary, #6366f1);
-      color: white;
-      box-shadow: 0 0 0 3px color-mix(in srgb, var(--smp-primary, #6366f1), transparent 80%);
+      background: var(--smp-primary);
+      border-color: var(--smp-primary);
+      color: #fff;
     }
+
     .v-step-line {
-      width: 2px;
+      width: 1px;
       flex: 1;
-      background: var(--smp-border, #e2e8f0);
-      margin: 4px 0;
+      background: var(--smp-border);
+      margin: 3px 0;
     }
+
     .v-step-line.active {
-      background: var(--smp-success, #22c55e);
+      background: var(--smp-success);
     }
+
     .v-step-content {
-      display: flex;
-      flex-direction: column;
+      display: grid;
       gap: 2px;
-      padding-bottom: 16px;
+      padding-bottom: 12px;
     }
+
     .v-step-title {
-      font-size: 0.85rem;
+      font-size: 0.84rem;
       font-weight: 600;
-      color: var(--smp-text, #1e293b);
+      color: var(--smp-text);
     }
+
     .v-step.disabled .v-step-title {
-      color: var(--smp-muted, #94a3b8);
+      color: var(--smp-muted);
       font-weight: 500;
     }
+
     .v-step-desc {
-      font-size: 0.72rem;
-      color: var(--smp-muted, #64748b);
-    }
-
-    .cancelled-banner {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      border-radius: 8px;
-      padding: 10px 12px;
-      margin-bottom: 1rem;
-      display: flex;
-      flex-direction: column;
-      gap: 4px;
-    }
-    .cancelled-badge {
-      font-size: 0.82rem;
-      font-weight: 750;
-      color: #b91c1c;
-    }
-    .cancelled-date {
       font-size: 0.75rem;
-      color: #7f1d1d;
-    }
-    .cancelled-reason {
-      font-size: 0.78rem;
-      color: #991b1b;
-      margin-top: 2px;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
     }
 
-    .info-grid {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
+    .info-grid { display: grid; gap: 10px; }
+
     .info-row {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
-      gap: 1rem;
+      gap: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
     }
-    .info-row-full { flex-direction: column; gap: 4px; }
-    .info-label {
-      font-size: 0.8125rem;
-      color: var(--smp-text-muted, #888);
-    }
-    .info-value {
-      font-size: 0.8125rem;
-      font-weight: 500;
-      color: var(--smp-text, #1a1a1a);
-      text-align: end;
-    }
-    .scope-pill {
-      display: inline-block;
-      font-weight: 600;
-      color: var(--smp-primary, #6366f1);
-    }
-    .info-notes {
-      font-weight: 400;
-      color: var(--smp-text-muted, #666);
-      line-height: 1.5;
-    }
-    .text-success { color: #15803d !important; }
-    .text-danger { color: #b91c1c !important; }
-    .font-semibold { font-weight: 600; }
 
-    @media (max-width: 900px) {
-      .detail-layout { grid-template-columns: 1fr; }
-      .detail-kpis { grid-template-columns: repeat(2, 1fr); }
+    .info-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .info-row-full { flex-direction: column; gap: 4px; }
+    .info-label { font-size: 0.8rem; color: var(--smp-muted); }
+    .info-value { font-size: 0.82rem; font-weight: 500; color: var(--smp-text); text-align: end; }
+    .info-row-full .info-value { text-align: start; }
+    .info-notes { font-weight: 400; color: var(--smp-text-secondary); line-height: 1.45; }
+    .tabular { font-variant-numeric: tabular-nums; }
+    .text-success { color: var(--smp-success-deep, var(--smp-success)); font-weight: 600; }
+    .text-danger { color: var(--smp-danger); font-weight: 600; }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.45);
     }
-    @media (max-width: 540px) {
-      .detail-kpis { grid-template-columns: 1fr; }
-      .header-actions { flex-direction: column; }
-      .action-btn { width: 100%; justify-content: center; }
+
+    .modal-card {
+      width: min(440px, 100%);
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .modal-card h3 { margin: 0; font-size: 1.05rem; font-weight: 600; color: var(--smp-text); }
+    .modal-card p { margin: 0; font-size: 0.86rem; color: var(--smp-muted); line-height: 1.45; }
+    .modal-field { display: grid; gap: 6px; font-size: 0.82rem; font-weight: 500; color: var(--smp-text-secondary); }
+    .modal-input {
+      box-sizing: border-box;
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-size: 0.86rem;
+    }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+
+    @media (max-width: 960px) {
+      .detail-layout { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 720px) {
+      .detail-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-cell:nth-child(2) { border-inline-end: none; }
+      .kpi-cell:nth-child(1),
+      .kpi-cell:nth-child(2) { border-bottom: 1px solid var(--smp-border); }
+      .header-actions { justify-content: flex-start; }
     }
   `],
 })
@@ -685,6 +684,8 @@ export class InventorySessionDetailPage {
   readonly session = computed(() => this.store.selectedSession());
   readonly InventorySessionStatus = InventorySessionStatus;
   readonly showConfirmSubmit = signal<boolean>(false);
+  readonly showCancelModal = signal<boolean>(false);
+  cancelReason = '';
   readonly selectedLocationFilter = signal<string>('ALL');
 
   readonly statusLabel = computed(() => {
@@ -697,24 +698,24 @@ export class InventorySessionDetailPage {
     const s = this.session();
     if (!s) return '';
     if (s.scope === 'LOCATION') {
-      return s.scopeLocationCode ? `📍 ${s.scopeLocationCode}` : this.translate.instant('inventory.session.scope_location');
+      return s.scopeLocationCode
+        ? `${this.translate.instant('inventory.session.scope_location')} · ${s.scopeLocationCode}`
+        : this.translate.instant('inventory.session.scope_location');
     }
     return this.translate.instant('inventory.session.scope_full');
   });
 
-  /** Complétude du comptage : toutes les lignes doivent avoir countedQuantity !== null */
   readonly allCounted = computed(() => {
     const lines = this.session()?.lines ?? [];
     return lines.length > 0 && lines.every(l => l.countedQuantity !== null);
   });
 
-  readonly countedCount = computed(() => {
-    return (this.session()?.lines ?? []).filter(l => l.countedQuantity !== null).length;
-  });
+  readonly countedCount = computed(() =>
+    (this.session()?.lines ?? []).filter(l => l.countedQuantity !== null).length,
+  );
 
   readonly isCancelled = computed(() => this.session()?.status === InventorySessionStatus.CANCELLED);
 
-  /** Emplacements distincts présents dans les lignes de la session */
   readonly availableLocations = computed(() => {
     const lines = this.session()?.lines ?? [];
     const set = new Set<string>();
@@ -817,11 +818,11 @@ export class InventorySessionDetailPage {
       || s.status === InventorySessionStatus.REVIEW;
   }
 
-  diffIconClass(): string {
+  diffTextClass(): string {
     const d = this.session()?.totalDifference ?? 0;
-    if (d === 0) return 'kpi-counted';
-    if (Math.abs(d) < 10) return 'kpi-warning';
-    return 'kpi-danger';
+    if (d === 0) return 'diff-ok';
+    if (Math.abs(d) < 10) return 'diff-warn';
+    return 'diff-bad';
   }
 
   onOpen(): void {
@@ -848,12 +849,22 @@ export class InventorySessionDetailPage {
 
   onCancel(): void {
     if (this.store.saving()) return;
-    const reason = prompt(this.translate.instant('inventory.session.action.cancel_reason_optional'));
-    if (reason !== null) {
-      this.store.cancel(this.sessionId(), reason || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => this.toast.success(this.translate.instant('inventory.session.toast.cancelled')),
-        error: () => this.toast.error(this.store.actionError() ?? this.translate.instant('inventory.session.toast.cancel_error')),
-      });
-    }
+    this.cancelReason = '';
+    this.showCancelModal.set(true);
+  }
+
+  closeCancelModal(): void {
+    this.cancelReason = '';
+    this.showCancelModal.set(false);
+  }
+
+  confirmCancel(): void {
+    if (this.store.saving()) return;
+    const reason = this.cancelReason.trim();
+    this.closeCancelModal();
+    this.store.cancel(this.sessionId(), reason || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.toast.success(this.translate.instant('inventory.session.toast.cancelled')),
+      error: () => this.toast.error(this.store.actionError() ?? this.translate.instant('inventory.session.toast.cancel_error')),
+    });
   }
 }

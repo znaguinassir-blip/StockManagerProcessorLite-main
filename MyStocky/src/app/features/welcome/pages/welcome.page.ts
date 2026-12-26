@@ -1,9 +1,12 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { Router } from '@angular/router';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject } from '@angular/core';
+import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
+import { BackendHealthService } from '../../../core/services/backend-health.service';
 import { LocalConfigService } from '../../../core/services/local-config.service';
 import { APP_VERSION } from '../../../core/config/version';
+import { EntryControlsComponent } from '../../../shared/ui/entry-controls.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 
 const WELCOME_INTENT_KEY = 'smp.welcome.intent.v1';
 
@@ -11,121 +14,374 @@ const WELCOME_INTENT_KEY = 'smp.welcome.intent.v1';
   selector: 'app-welcome',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, TranslatePipe],
+  imports: [CommonModule, RouterLink, TranslatePipe, EntryControlsComponent, SmpButtonComponent],
   template: `
-    <div class="welcome-screen">
-      <div class="welcome-card">
-
-        <div class="brand">
-          <img src="assets/icone_512.webp" alt="SMP Lite" class="logo-img" />
-          <div class="logo-text">
-            <span class="logo-smp">SMP</span>
-            <span class="logo-lite">Lite</span>
-          </div>
-          <p class="subtitle">{{ 'welcome.subtitle' | translate }}</p>
-          <p class="tagline">{{ 'welcome.tagline' | translate }}</p>
+    <div class="entry-shell">
+      <header class="entry-topbar">
+        <a class="brand-link" routerLink="/welcome">
+          <img src="assets/icone_512.webp" alt="SMP Lite" class="brand-mark" />
+          <span class="brand-name">SMP Lite</span>
+        </a>
+        <div class="topbar-end">
+          <app-entry-controls />
         </div>
+      </header>
 
-        <ng-container *ngIf="isFirstInstall(); else returningUser">
-          <div class="actions">
-            <button class="action-card action-primary" type="button" (click)="startNewInstall()">
-              <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                <polyline points="9 22 9 12 15 12 15 22"/>
-              </svg>
-              <div class="card-body">
-                <span class="card-title">{{ 'welcome.btn_new_install' | translate }}</span>
-                <span class="card-desc">{{ 'welcome.new_install_desc' | translate }}</span>
-              </div>
-            </button>
-          </div>
-        </ng-container>
+      <main class="welcome-main">
+        <section class="welcome-hero">
+          <div class="hero-copy">
+            <p class="hero-kicker">
+              <span>{{ 'welcome.tagline' | translate }}</span>
+              <ng-container *ngIf="companyName()">
+                <span aria-hidden="true">·</span>
+                <span>{{ companyName() }}</span>
+              </ng-container>
+              <ng-container *ngIf="isPreviewMode()">
+                <span aria-hidden="true">·</span>
+                <span>{{ 'entry.preview_badge' | translate }}</span>
+              </ng-container>
+            </p>
 
-        <ng-template #returningUser>
-          <div class="summary" *ngIf="companyName()">
-            <div class="summary-row">
-              <span class="summary-label">{{ 'welcome.company_label' | translate }}</span>
-              <strong>{{ companyName() }}</strong>
+            <h1>{{ 'welcome.intro_title' | translate }}</h1>
+            <p class="hero-desc">{{ 'welcome.intro_desc' | translate }}</p>
+
+            <div class="cta-row">
+              <button
+                *ngIf="needsSetup(); else configuredAction"
+                smpButton
+                variant="primary"
+                size="lg"
+                type="button"
+                (click)="startNewInstall()"
+              >
+                <span>{{ 'welcome.btn_new_install' | translate }}</span>
+                <svg class="arrow-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                  <path d="M4 10h12M11 5l5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+
+              <ng-template #configuredAction>
+                <button
+                  smpButton
+                  variant="primary"
+                  size="lg"
+                  type="button"
+                  (click)="continueToLogin()"
+                >
+                  <span>{{ 'welcome.btn_continue' | translate }}</span>
+                  <svg class="arrow-icon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+                    <path d="M4 10h12M11 5l5 5-5 5" stroke-linecap="round" stroke-linejoin="round"/>
+                  </svg>
+                </button>
+              </ng-template>
+
+              <a class="privacy-inline-link" routerLink="/privacy-consent" [queryParams]="{ returnUrl: '/welcome' }">
+                {{ 'entry.privacy_link' | translate }}
+              </a>
             </div>
+
+            <p class="meta-note">
+              <span>{{ needsSetup() ? ('welcome.first_install_note' | translate) : ('entry.local_mode' | translate) }}</span>
+              <span aria-hidden="true">·</span>
+              <span>{{ 'entry.version_label' | translate }} {{ version }}</span>
+            </p>
           </div>
-          <div class="actions">
-            <button class="action-card action-primary" type="button" (click)="continueToApp()">
-              <svg class="card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-                <path d="M9 18l6-6-6-6"/>
-              </svg>
-              <div class="card-body">
-                <span class="card-title">{{ 'welcome.btn_continue' | translate }}</span>
+
+          <aside class="capabilities-panel" [attr.aria-label]="'entry.pillars_aria' | translate">
+            <div class="capability-row">
+              <span class="cap-index">01</span>
+              <div class="cap-body">
+                <h2>{{ 'entry.pillar_commercial_title' | translate }}</h2>
+                <p>{{ 'entry.pillar_commercial_desc' | translate }}</p>
               </div>
-            </button>
-          </div>
-        </ng-template>
+            </div>
+            <div class="capability-row">
+              <span class="cap-index">02</span>
+              <div class="cap-body">
+                <h2>{{ 'entry.pillar_stock_title' | translate }}</h2>
+                <p>{{ 'entry.pillar_stock_desc' | translate }}</p>
+              </div>
+            </div>
+            <div class="capability-row">
+              <span class="cap-index">03</span>
+              <div class="cap-body">
+                <h2>{{ 'entry.pillar_sales_title' | translate }}</h2>
+                <p>{{ 'entry.pillar_sales_desc' | translate }}</p>
+              </div>
+            </div>
+            <div class="capability-row">
+              <span class="cap-index">04</span>
+              <div class="cap-body">
+                <h2>{{ 'entry.pillar_purchases_title' | translate }}</h2>
+                <p>{{ 'entry.pillar_purchases_desc' | translate }}</p>
+              </div>
+            </div>
+          </aside>
+        </section>
+      </main>
 
-        <div class="footer">
+      <footer class="entry-footer">
+        <div class="footer-left">
+          <span>{{ 'entry.brand_full' | translate }}</span>
+          <span aria-hidden="true">·</span>
           <span>v{{ version }}</span>
-          <span class="footer-sep">&middot;</span>
-          <span>{{ 'app.developer_credit' | translate }}</span>
         </div>
-
-      </div>
+        <div class="footer-right">
+          <a routerLink="/privacy-consent" [queryParams]="{ returnUrl: '/welcome' }">{{ 'entry.privacy_link' | translate }}</a>
+        </div>
+      </footer>
     </div>
   `,
   styles: [`
-    .welcome-screen {
-      height: 100dvh; display: flex; align-items: center; justify-content: center;
-      background: radial-gradient(ellipse at 50% 30%, rgba(29,78,216,.06), transparent 60%), var(--smp-bg, #F8FAFC);
-      padding: 24px;
+    :host {
+      display: block;
+      min-height: 100dvh;
     }
-    .welcome-card {
-      width: 100%; max-width: 420px;
-      display: flex; flex-direction: column; align-items: center; gap: 24px;
-      text-align: center;
+    .entry-shell {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: var(--smp-bg);
+      color: var(--smp-text);
+      font-family: var(--smp-font-family);
     }
-    .brand { display: flex; flex-direction: column; align-items: center; gap: 8px; }
-    .logo-img { width: 88px; height: 88px; object-fit: contain; }
-    .logo-text { display: flex; align-items: baseline; gap: 6px; margin-top: 4px; }
-    .logo-smp { font-size: 2rem; font-weight: 900; color: var(--smp-primary, #1D4ED8); letter-spacing: -0.04em; }
-    .logo-lite { font-size: 1.4rem; font-weight: 600; color: var(--smp-muted, #6B7280); letter-spacing: -0.02em; }
-    .subtitle { margin: 0; font-size: 1.1rem; font-weight: 700; color: var(--smp-text, #1E293B); }
-    .tagline { margin: -4px 0 0; font-size: .85rem; color: var(--smp-muted, #6B7280); letter-spacing: .02em; }
-
-    .actions { display: flex; flex-direction: column; gap: 12px; width: 100%; }
-    .action-card {
-      display: flex; align-items: center; gap: 14px;
-      width: 100%; padding: 18px; border-radius: 18px;
-      cursor: pointer; transition: all .2s; border: 0;
-      text-align: start;
+    .entry-topbar {
+      height: 64px;
+      padding: 0 clamp(20px, 4vw, 48px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--smp-border);
+      background: var(--smp-surface);
     }
-    .action-primary { background: var(--smp-primary, #1D4ED8); color: #fff; }
-    .action-primary:hover { background: var(--smp-primary-deep, #1E40AF); transform: translateY(-2px); box-shadow: 0 12px 28px rgba(29,78,216,.3); }
-    .action-primary:active { transform: translateY(0); }
-    .card-icon { width: 32px; height: 32px; flex-shrink: 0; opacity: .85; }
-    .action-primary .card-icon { color: rgba(255,255,255,.85); }
-    .card-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .card-title { font-weight: 800; font-size: 1rem; }
-    .card-desc { font-weight: 600; font-size: .82rem; opacity: .7; }
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--smp-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      object-fit: contain;
+    }
+    .brand-name {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .topbar-end {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+    }
 
-    .summary { width: 100%; padding: 16px; border-radius: 14px; background: var(--smp-surface-soft, #F1F5F9); display: grid; gap: 8px; }
-    .summary-row { display: flex; justify-content: space-between; font-size: .9rem; }
-    .summary-label { color: var(--smp-muted, #6B7280); }
-    .summary strong { color: var(--smp-text, #1E293B); }
+    .welcome-main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(28px, 5vw, 56px) clamp(20px, 4vw, 48px);
+    }
+    .welcome-hero {
+      width: min(1160px, 100%);
+      display: grid;
+      grid-template-columns: 1.15fr 0.85fr;
+      gap: clamp(32px, 5vw, 72px);
+      align-items: center;
+    }
+    .hero-copy {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+    .hero-kicker {
+      margin: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--smp-text-secondary);
+    }
+    .hero-copy h1 {
+      margin: 0;
+      font-size: clamp(2rem, 3.6vw, 3.1rem);
+      font-weight: 700;
+      line-height: 1.1;
+      letter-spacing: -0.03em;
+      color: var(--smp-text);
+      text-wrap: balance;
+      max-width: 18ch;
+    }
+    .hero-desc {
+      margin: 0;
+      font-size: 1rem;
+      line-height: 1.65;
+      color: var(--smp-text-secondary);
+      max-width: 54ch;
+    }
+    .cta-row {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+      padding-top: 8px;
+    }
+    .arrow-icon {
+      flex-shrink: 0;
+      transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    :host-context(html[dir="rtl"]) .arrow-icon {
+      transform: scaleX(-1);
+    }
+    button[smpButton]:hover .arrow-icon {
+      transform: translateX(3px);
+    }
+    :host-context(html[dir="rtl"]) button[smpButton]:hover .arrow-icon {
+      transform: scaleX(-1) translateX(3px);
+    }
+    .privacy-inline-link {
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--smp-text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+      border-bottom: 1px solid transparent;
+      padding-bottom: 2px;
+      transition: color 150ms ease, border-color 150ms ease;
+    }
+    .privacy-inline-link:hover {
+      color: var(--smp-primary);
+      border-bottom-color: var(--smp-primary);
+    }
+    .meta-note {
+      margin: 4px 0 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      color: var(--smp-text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
 
-    .footer { display: flex; align-items: center; gap: 6px; font-size: .78rem; color: var(--smp-muted, #94A3B8); padding-top: 4px; }
-    .footer-sep { opacity: .4; }
+    .capabilities-panel {
+      background: var(--smp-surface);
+      border: 1px solid var(--smp-border);
+      border-radius: 14px;
+      padding: 8px 28px;
+    }
+    .capability-row {
+      display: grid;
+      grid-template-columns: 32px 1fr;
+      gap: 14px;
+      padding: 20px 0;
+      border-bottom: 1px solid var(--smp-border-soft);
+      align-items: start;
+    }
+    .capability-row:last-child {
+      border-bottom: 0;
+    }
+    .cap-index {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--smp-primary);
+      padding-top: 3px;
+    }
+    .cap-body h2 {
+      margin: 0 0 4px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--smp-text);
+      line-height: 1.3;
+    }
+    .cap-body p {
+      margin: 0;
+      font-size: 0.84rem;
+      line-height: 1.5;
+      color: var(--smp-text-secondary);
+    }
+
+    .entry-footer {
+      height: 52px;
+      padding: 0 clamp(20px, 4vw, 48px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-top: 1px solid var(--smp-border);
+      font-size: 0.78rem;
+      color: var(--smp-text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
+    .footer-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      white-space: nowrap;
+    }
+    .footer-right a {
+      color: var(--smp-text-secondary);
+      text-decoration: none;
+      white-space: nowrap;
+    }
+    .footer-right a:hover {
+      color: var(--smp-primary);
+      text-decoration: underline;
+    }
+
+    @media (max-width: 960px) {
+      .welcome-hero {
+        grid-template-columns: 1fr;
+        gap: 32px;
+      }
+      .hero-copy h1 { max-width: 24ch; }
+    }
+    @media (max-width: 560px) {
+      .capabilities-panel { padding: 4px 20px; }
+      .entry-footer { flex-direction: column; height: auto; padding: 14px 20px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .arrow-icon, .privacy-inline-link { transition: none; }
+    }
   `],
 })
-export class WelcomePage {
+export class WelcomePage implements OnInit {
   readonly version = APP_VERSION;
   private readonly config = inject(LocalConfigService);
+  private readonly health = inject(BackendHealthService);
   private readonly router = inject(Router);
 
+  readonly isPreviewMode = this.health.previewMode;
   readonly companyName = computed(() => {
-    const cfg = this.config.config();
-    const stored = localStorage.getItem('smp.welcome.company');
-    return cfg?.server ? (stored || null) : null;
+    const live = this.health.companyName();
+    if (live) return live;
+    try {
+      return localStorage.getItem('smp.welcome.company') || '';
+    } catch {
+      return '';
+    }
   });
 
-  isFirstInstall(): boolean {
+  readonly needsSetup = computed(() => {
+    const liveReq = this.health.setupRequired();
+    if (liveReq !== null) return liveReq;
     return !this.config.hasConfig();
+  });
+
+  ngOnInit(): void {
+    if (this.health.state() === 'UNKNOWN') {
+      this.health.checkCurrent().subscribe();
+    }
   }
 
   startNewInstall(): void {
@@ -133,7 +389,7 @@ export class WelcomePage {
     void this.router.navigate(['/setup']);
   }
 
-  continueToApp(): void {
-    void this.router.navigate(['/app/dashboard']);
+  continueToLogin(): void {
+    void this.router.navigate(['/login']);
   }
 }

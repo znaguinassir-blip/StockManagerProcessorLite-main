@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject, signal, computed, DestroyRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -14,40 +15,57 @@ import { InventorySessionStatus } from '../../models/inventory-session-status.en
 import { InventoryScope } from '../../models/inventory-scope.enum';
 import { InventoryStatusBadgeComponent } from '../../components/inventory-status-badge/inventory-status-badge.component';
 import { InventoryDifferenceChipComponent } from '../../components/inventory-difference-chip/inventory-difference-chip.component';
+import { InventoryNavComponent } from '../../components/inventory-nav/inventory-nav.component';
 import { SmpButtonComponent } from '@shared/ui/smp-button.component';
+import { SmpIconComponent } from '@shared/ui/smp-icon.component';
 
 @Component({
   selector: 'app-inventory-session-list',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    CommonModule, RouterLink, TranslatePipe,
+    CommonModule, FormsModule, RouterLink, TranslatePipe,
     PageHeaderComponent, SkeletonListComponent, ErrorStateComponent,
-    InventoryStatusBadgeComponent, InventoryDifferenceChipComponent, SmpButtonComponent,
+    InventoryStatusBadgeComponent, InventoryDifferenceChipComponent,
+    InventoryNavComponent, SmpButtonComponent, SmpIconComponent,
   ],
   template: `
     <app-page-header
       [title]="'inventory.session.title' | translate"
       [subtitle]="'inventory.session.subtitle' | translate"
       [description]="(isAdmin() ? 'inventory.session.desc' : 'inventory.session.desc_agent') | translate"
-    />
-
-    <div class="top-bar">
-      <div class="top-bar-left">
-        @if (isAdmin()) {
-          <button smpButton variant="primary" type="button" data-stock-action="create-inventory-session" (click)="onCreate()">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            {{ 'inventory.session.create_btn' | translate }}
-          </button>
-        }
-        <button smpButton variant="secondary" type="button" [loading]="store.loading()" [disabled]="store.loading()" (click)="store.load()">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M13.5 8a5.5 5.5 0 11-2.1-4.3M13.5 2v2.7h-2.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-          {{ 'inventory.session.refresh' | translate }}
+    >
+      <button
+        smpButton
+        variant="secondary"
+        type="button"
+        [loading]="store.loading()"
+        [disabled]="store.loading()"
+        (click)="store.load()"
+      >
+        <smp-icon name="refresh-cw" size="sm" />
+        {{ 'inventory.session.refresh' | translate }}
+      </button>
+      @if (isAdmin()) {
+        <button
+          smpButton
+          variant="primary"
+          type="button"
+          data-stock-action="create-inventory-session"
+          (click)="onCreate()"
+        >
+          <smp-icon name="plus" size="sm" />
+          {{ 'inventory.session.create_btn' | translate }}
         </button>
-      </div>
-      <div class="top-bar-right">
+      }
+    </app-page-header>
+
+    <app-inventory-nav />
+
+    <section class="toolbar-panel">
+      <div class="toolbar-row">
         <div class="search-box" role="search" [attr.aria-label]="'inventory.session.search_label' | translate">
-          <svg class="search-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l3.5 3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <smp-icon class="search-icon" name="search" size="sm" />
           <input
             type="text"
             class="search-input"
@@ -57,43 +75,72 @@ import { SmpButtonComponent } from '@shared/ui/smp-button.component';
             (input)="store.setSearch($any($event.target).value)"
           />
           @if (store.search()) {
-            <button type="button" class="search-clear" [attr.aria-label]="'common.reset' | translate" (click)="store.setSearch('')">
-              <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <button
+              type="button"
+              class="search-clear"
+              [attr.aria-label]="'common.reset' | translate"
+              [title]="'common.reset' | translate"
+              (click)="store.setSearch('')"
+            >
+              <smp-icon name="x" size="xs" />
+            </button>
+          }
+        </div>
+
+        <div class="filter-group" role="group" [attr.aria-label]="'inventory.session.filter_status' | translate">
+          @for (status of statusFilters; track status.value) {
+            <button
+              class="seg-btn"
+              type="button"
+              [attr.aria-pressed]="activeStatusFilter() === status.value"
+              [class.active]="activeStatusFilter() === status.value"
+              (click)="setStatusFilter(status.value)"
+            >
+              <span>{{ status.labelKey | translate }}</span>
+              <span class="seg-count" [attr.aria-label]="'inventory.session.status_count' | translate:{ count: getStatusCount(status.value) }">
+                {{ getStatusCount(status.value) }}
+              </span>
             </button>
           }
         </div>
       </div>
-    </div>
 
-    <div class="filter-pills">
-      <div class="filter-group" role="group" [attr.aria-label]="'inventory.session.filter_status' | translate">
-        @for (status of statusFilters; track status.value) {
+      <div class="toolbar-row toolbar-row-secondary">
+        <div class="filter-group" role="group" [attr.aria-label]="'inventory.session.filter_scope' | translate">
           <button
-            class="pill"
+            class="seg-btn"
             type="button"
-            [attr.aria-pressed]="activeStatusFilter() === status.value"
-            [class.active]="activeStatusFilter() === status.value"
-            (click)="setStatusFilter(status.value)"
-          >
-            <span class="pill-dot" [style.background]="status.color" aria-hidden="true"></span>
-            {{ status.labelKey | translate }}
-            <span class="pill-count" [attr.aria-label]="'inventory.session.status_count' | translate:{ count: getStatusCount(status.value) }">{{ getStatusCount(status.value) }}</span>
-          </button>
-        }
+            [attr.aria-pressed]="!activeScopeFilter()"
+            [class.active]="!activeScopeFilter()"
+            (click)="setScopeFilter('')"
+          >{{ 'common.all' | translate }}</button>
+          <button
+            class="seg-btn"
+            type="button"
+            [attr.aria-pressed]="activeScopeFilter() === InventoryScope.FULL"
+            [class.active]="activeScopeFilter() === InventoryScope.FULL"
+            (click)="setScopeFilter(InventoryScope.FULL)"
+          >{{ 'inventory.session.scope_full' | translate }}</button>
+          <button
+            class="seg-btn"
+            type="button"
+            [attr.aria-pressed]="activeScopeFilter() === InventoryScope.LOCATION"
+            [class.active]="activeScopeFilter() === InventoryScope.LOCATION"
+            (click)="setScopeFilter(InventoryScope.LOCATION)"
+          >{{ 'inventory.session.scope_location' | translate }}</button>
+        </div>
+
+        <div class="toolbar-meta">
+          <span class="filter-hint">{{ 'inventory.session.filter_page_hint' | translate }}</span>
+          @if (activeStatusFilter() || activeScopeFilter() || store.search()) {
+            <button smpButton variant="ghost" size="sm" type="button" (click)="clearFilters()">
+              <smp-icon name="x" size="xs" />
+              {{ 'common.reset' | translate }}
+            </button>
+          }
+        </div>
       </div>
-      <div class="filter-group" role="group" [attr.aria-label]="'inventory.session.filter_scope' | translate">
-        <button class="pill" type="button" [attr.aria-pressed]="!activeScopeFilter()" [class.active]="!activeScopeFilter()" (click)="setScopeFilter('')">{{ 'common.all' | translate }}</button>
-        <button class="pill" type="button" [attr.aria-pressed]="activeScopeFilter() === InventoryScope.FULL" [class.active]="activeScopeFilter() === InventoryScope.FULL" (click)="setScopeFilter(InventoryScope.FULL)">{{ 'inventory.session.scope_full' | translate }}</button>
-        <button class="pill" type="button" [attr.aria-pressed]="activeScopeFilter() === InventoryScope.LOCATION" [class.active]="activeScopeFilter() === InventoryScope.LOCATION" (click)="setScopeFilter(InventoryScope.LOCATION)">{{ 'inventory.session.scope_location' | translate }}</button>
-      </div>
-      @if (activeStatusFilter() || activeScopeFilter() || store.search()) {
-        <button type="button" class="pill pill-reset" (click)="clearFilters()">
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          {{ 'common.reset' | translate }}
-        </button>
-      }
-    </div>
-    <p class="filter-hint">{{ 'inventory.session.filter_page_hint' | translate }}</p>
+    </section>
 
     @if (store.loading() && store.sessions().length === 0) {
       <app-skeleton-list variant="table-row" [rows]="6" />
@@ -106,121 +153,140 @@ import { SmpButtonComponent } from '@shared/ui/smp-button.component';
       />
     } @else if (store.filteredSessions().length === 0) {
       @if (store.sessions().length > 0) {
-        <div class="empty-container empty-results">
+        <div class="empty-container">
+          <smp-icon name="list-filter" size="xl" />
           <h3 class="empty-title">{{ 'inventory.session.list_no_matches_title' | translate }}</h3>
           <p class="empty-desc">{{ 'inventory.session.list_no_matches_desc' | translate }}</p>
-          <button smpButton variant="secondary" type="button" (click)="clearFilters()">{{ 'common.reset' | translate }}</button>
+          <button smpButton variant="secondary" type="button" (click)="clearFilters()">
+            {{ 'common.reset' | translate }}
+          </button>
         </div>
       } @else {
-      <div class="empty-container">
-        <div class="empty-illustration">
-          <svg width="80" height="80" viewBox="0 0 80 80" fill="none">
-            <rect x="10" y="16" width="60" height="48" rx="4" stroke="currentColor" stroke-width="2" fill="none"/>
-            <path d="M10 28h60" stroke="currentColor" stroke-width="2"/>
-            <rect x="18" y="34" width="16" height="4" rx="1" fill="currentColor" opacity="0.2"/>
-            <rect x="18" y="42" width="12" height="4" rx="1" fill="currentColor" opacity="0.15"/>
-            <rect x="18" y="50" width="20" height="4" rx="1" fill="currentColor" opacity="0.1"/>
-            <circle cx="60" cy="50" r="12" stroke="currentColor" stroke-width="2" fill="none"/>
-            <path d="M57 50h6M60 47v6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
+        <div class="empty-container">
+          <smp-icon name="clipboard-check" size="xl" />
+          <h3 class="empty-title">{{ 'inventory.session.list_empty_title' | translate }}</h3>
+          <p class="empty-desc">{{ (isAdmin() ? 'inventory.session.list_empty_desc' : 'inventory.session.list_empty_desc_agent') | translate }}</p>
+          @if (isAdmin()) {
+            <button
+              smpButton
+              variant="primary"
+              type="button"
+              data-stock-action="create-inventory-session-empty"
+              (click)="onCreate()"
+            >
+              <smp-icon name="plus" size="sm" />
+              {{ 'inventory.session.create_btn' | translate }}
+            </button>
+          }
         </div>
-        <h3 class="empty-title">{{ 'inventory.session.list_empty_title' | translate }}</h3>
-        <p class="empty-desc">{{ (isAdmin() ? 'inventory.session.list_empty_desc' : 'inventory.session.list_empty_desc_agent') | translate }}</p>
-        @if (isAdmin()) {
-          <button smpButton variant="primary" type="button" data-stock-action="create-inventory-session-empty" (click)="onCreate()">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            {{ 'inventory.session.create_btn' | translate }}
-          </button>
-        }
-      </div>
       }
     } @else {
-      <div class="session-cards">
-        @for (session of store.filteredSessions(); track session.id) {
-          <article
-            class="session-card"
-            [class]="'status-' + session.status.toLowerCase()"
-          >
-            <div class="card-status-bar"></div>
-            <div class="card-body">
-              <div class="card-top">
-                <div class="card-identity">
-                  <span class="session-number">{{ session.sessionNumber }}</span>
-                  <app-inventory-status-badge
-                    [status]="session.status"
-                    [label]="statusLabel(session.status)"
-                  />
-                </div>
-                <div class="card-meta">
-                  <span class="meta-item">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.2"/><path d="M7 4.5V7l2 1.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-                    {{ session.createdAt | date:'short' }}
-                  </span>
-                  <span class="meta-item">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><circle cx="7" cy="5" r="2.5" stroke="currentColor" stroke-width="1.2"/><path d="M2.5 12.5c0-2.5 2-4.5 4.5-4.5s4.5 2 4.5 4.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-                    {{ session.createdBy }}
-                  </span>
-                </div>
-              </div>
-
-              <div class="card-progress">
-                <div class="progress-info">
-                  <span class="progress-label">{{ scopeLabel(session) }}</span>
-                  <span class="progress-stats">
-                    {{ session.lines.length }} {{ 'inventory.session.col_lines' | translate }}
-                    <span class="progress-separator">|</span>
-                    {{ 'inventory.session.detail.kpi_expected' | translate }}: {{ session.totalExpected | number }}
-                  </span>
-                </div>
-                @if (session.totalExpected > 0) {
-                  <div class="progress-bar-track">
-                    <div
-                      class="progress-bar-fill"
-                      [style.width.%]="getProgressPercent(session)"
-                      [class]="'progress-' + getProgressTone(session)"
-                    ></div>
-                  </div>
-                  <div class="progress-footer">
-                    <span>{{ getProgressPercent(session) | number:'1.0-0' }}% {{ 'inventory.session.counted' | translate }}</span>
+      <section class="table-panel">
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>{{ 'inventory.session.col_session' | translate }}</th>
+                <th>{{ 'inventory.session.col_status' | translate }}</th>
+                <th>{{ 'inventory.session.col_scope' | translate }}</th>
+                <th>{{ 'inventory.session.col_progress' | translate }}</th>
+                <th class="num">{{ 'inventory.session.col_difference' | translate }}</th>
+                <th>{{ 'inventory.session.col_date' | translate }}</th>
+                <th class="actions-col">{{ 'inventory.session.col_actions' | translate }}</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (session of store.filteredSessions(); track session.id) {
+                <tr>
+                  <td>
+                    <a class="session-num" [routerLink]="['/app/stock/inventory', session.id]">
+                      {{ session.sessionNumber }}
+                    </a>
+                    <div class="row-sub">{{ session.createdByName || session.createdBy }}</div>
+                  </td>
+                  <td>
+                    <app-inventory-status-badge
+                      [status]="session.status"
+                      [label]="statusLabel(session.status)"
+                    />
+                  </td>
+                  <td>
+                    <span class="scope-text">{{ scopeLabel(session) }}</span>
+                    @if (session.scope === 'LOCATION' && session.scopeLocationCode) {
+                      <div class="row-sub">{{ session.scopeLocationCode }}</div>
+                    }
+                  </td>
+                  <td class="progress-cell">
+                    <div class="progress-top">
+                      <span>{{ getProgressPercent(session) | number:'1.0-0' }}%</span>
+                      <span class="row-sub">{{ session.lines.length }} {{ 'inventory.session.col_lines' | translate | lowercase }}</span>
+                    </div>
+                    <div class="progress-track">
+                      <div class="progress-fill" [style.width.%]="getProgressPercent(session)"></div>
+                    </div>
+                  </td>
+                  <td class="num">
                     <app-inventory-difference-chip [difference]="session.totalDifference" />
-                  </div>
-                }
-              </div>
-
-              <div class="card-actions">
-                <a class="smp-action-secondary smp-action-sm" [routerLink]="['/app/stock/inventory', session.id]">
-                  <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M1 7s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4z" stroke="currentColor" stroke-width="1.2"/><circle cx="7" cy="7" r="2" stroke="currentColor" stroke-width="1.2"/></svg>
-                  {{ 'inventory.session.action.view' | translate }}
-                </a>
-                @if (session.status === InventorySessionStatus.DRAFT) {
-                  <button smpButton variant="primary" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onOpen(session)">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 7l3 3 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    {{ 'inventory.session.action.start_count' | translate }}
-                  </button>
-                }
-                @if (session.status === InventorySessionStatus.OPEN || session.status === InventorySessionStatus.COUNTING) {
-                  <a class="smp-action-primary smp-action-sm" [routerLink]="['/app/stock/inventory', session.id, 'count']">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><rect x="2" y="2" width="10" height="10" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M5 7h4M7 5v4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
-                    {{ 'inventory.session.action.count' | translate }}
-                  </a>
-                }
-                @if (session.status === InventorySessionStatus.REVIEW) {
-                  <a class="smp-action-primary smp-action-sm" [routerLink]="['/app/stock/inventory', session.id, 'review']">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M2 7l3 3 7-7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                    {{ 'inventory.session.action.review' | translate }}
-                  </a>
-                }
-                @if (canCancel(session)) {
-                  <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onCancel(session)">
-                    <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M3 3l8 8M11 3l-8 8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-                    {{ 'inventory.session.action.cancel' | translate }}
-                  </button>
-                }
-              </div>
-            </div>
-          </article>
-        }
-      </div>
+                  </td>
+                  <td class="date-cell">{{ session.createdAt | date:'short' }}</td>
+                  <td class="actions-col">
+                    <div class="row-actions">
+                      @if (session.status === InventorySessionStatus.DRAFT) {
+                        <button
+                          smpButton
+                          variant="primary"
+                          size="sm"
+                          type="button"
+                          [loading]="store.saving()"
+                          [disabled]="store.saving()"
+                          (click)="onOpen(session)"
+                        >
+                          <smp-icon name="play" size="xs" />
+                          {{ 'inventory.session.action.start_count' | translate }}
+                        </button>
+                      } @else if (session.status === InventorySessionStatus.OPEN || session.status === InventorySessionStatus.COUNTING) {
+                        <a smpButton variant="primary" size="sm" [routerLink]="['/app/stock/inventory', session.id, 'count']">
+                          <smp-icon name="clipboard-list" size="xs" />
+                          {{ 'inventory.session.action.count' | translate }}
+                        </a>
+                      } @else if (session.status === InventorySessionStatus.REVIEW) {
+                        <a smpButton variant="primary" size="sm" [routerLink]="['/app/stock/inventory', session.id, 'review']">
+                          <smp-icon name="check-circle-2" size="xs" />
+                          {{ 'inventory.session.action.review' | translate }}
+                        </a>
+                      }
+                      <a
+                        smpButton
+                        variant="icon"
+                        size="sm"
+                        [routerLink]="['/app/stock/inventory', session.id]"
+                        [attr.aria-label]="'inventory.session.action.view' | translate"
+                        [title]="'inventory.session.action.view' | translate"
+                      >
+                        <smp-icon name="eye" size="sm" />
+                      </a>
+                      @if (canCancel(session)) {
+                        <button
+                          smpButton
+                          variant="icon"
+                          size="sm"
+                          type="button"
+                          [disabled]="store.saving()"
+                          [attr.aria-label]="'inventory.session.action.cancel' | translate"
+                          [title]="'inventory.session.action.cancel' | translate"
+                          (click)="onCancel(session)"
+                        >
+                          <smp-icon name="x-circle" size="sm" />
+                        </button>
+                      }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
     }
 
     @if (store.pagination().total > store.pagination().size) {
@@ -229,378 +295,433 @@ import { SmpButtonComponent } from '@shared/ui/smp-button.component';
           {{ 'inventory.session.page_summary' | translate:{ from: pageStart(), to: pageEnd(), total: store.pagination().total } }}
         </span>
         <div class="pagination-controls">
-          <button smpButton variant="secondary" type="button" [attr.aria-label]="'shared.data_table_prev' | translate" [disabled]="store.pagination().page <= 0 || store.loading()" (click)="goToPage(store.pagination().page - 1)">
-            <span aria-hidden="true">‹</span> {{ 'shared.data_table_prev' | translate }}
+          <button
+            smpButton
+            variant="secondary"
+            size="sm"
+            type="button"
+            [attr.aria-label]="'shared.data_table_prev' | translate"
+            [disabled]="store.pagination().page <= 0 || store.loading()"
+            (click)="goToPage(store.pagination().page - 1)"
+          >
+            <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+            {{ 'shared.data_table_prev' | translate }}
           </button>
-          <span class="pagination-page" aria-live="polite">{{ 'shared.data_table_page' | translate:{ page: store.pagination().page + 1, total: pageCount() } }}</span>
-          <button smpButton variant="secondary" type="button" [attr.aria-label]="'shared.data_table_next' | translate" [disabled]="store.pagination().page + 1 >= pageCount() || store.loading()" (click)="goToPage(store.pagination().page + 1)">
-            {{ 'shared.data_table_next' | translate }} <span aria-hidden="true">›</span>
+          <span class="pagination-page" aria-live="polite">
+            {{ 'shared.data_table_page' | translate:{ page: store.pagination().page + 1, total: pageCount() } }}
+          </span>
+          <button
+            smpButton
+            variant="secondary"
+            size="sm"
+            type="button"
+            [attr.aria-label]="'shared.data_table_next' | translate"
+            [disabled]="store.pagination().page + 1 >= pageCount() || store.loading()"
+            (click)="goToPage(store.pagination().page + 1)"
+          >
+            {{ 'shared.data_table_next' | translate }}
+            <smp-icon name="arrow-right" size="xs" [rtlFlip]="true" />
           </button>
         </div>
       </nav>
+    }
+
+    @if (cancelTarget()) {
+      <div class="modal-overlay" (click)="closeCancelModal()">
+        <div class="modal-card" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+          <h3>{{ 'inventory.session.review.cancel_confirm_title' | translate }}</h3>
+          <p>{{ cancelTarget()!.sessionNumber }} — {{ 'inventory.session.review.cancel_confirm_msg' | translate }}</p>
+          <label class="modal-field">
+            <span>{{ 'inventory.session.action.cancel_reason_optional' | translate }}</span>
+            <input
+              type="text"
+              class="modal-input"
+              name="listCancelReason"
+              [(ngModel)]="cancelReason"
+              [placeholder]="'inventory.session.action.cancel_reason_optional' | translate"
+              (keydown.enter)="confirmCancel()"
+            />
+          </label>
+          <div class="modal-actions">
+            <button smpButton variant="secondary" type="button" [disabled]="store.saving()" (click)="closeCancelModal()">
+              {{ 'common.back' | translate }}
+            </button>
+            <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="confirmCancel()">
+              {{ 'inventory.session.action.cancel' | translate }}
+            </button>
+          </div>
+        </div>
+      </div>
     }
   `,
   styles: [`
     :host { display: block; }
 
-    .top-bar {
+    .toolbar-panel {
+      display: grid;
+      gap: 10px;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+    }
+
+    .toolbar-row {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 1rem;
-      margin-bottom: 1rem;
+      justify-content: space-between;
+      gap: 10px;
       flex-wrap: wrap;
     }
-    .top-bar-left { display: flex; gap: 0.5rem; align-items: center; }
-    .top-bar-left .smp-btn svg { margin-inline-end: 4px; }
+
+    .toolbar-row-secondary {
+      padding-top: 8px;
+      border-top: 1px solid var(--smp-border-soft, var(--smp-border));
+    }
 
     .search-box {
       position: relative;
       display: flex;
       align-items: center;
-      min-width: 260px;
+      flex: 1 1 240px;
+      max-width: 340px;
     }
+
     .search-icon {
       position: absolute;
-      inset-inline-start: 12px;
-      color: var(--smp-text-muted, #999);
+      inset-inline-start: 10px;
+      color: var(--smp-muted);
       pointer-events: none;
     }
+
     .search-input {
       box-sizing: border-box;
-      min-height: 44px;
-      padding: 0.5rem 2.5rem;
-      border: 1px solid var(--smp-border, #e0e0e0);
-      border-radius: var(--smp-radius, 8px);
-      font-size: 1rem;
-      width: min(360px, 36vw);
-      background: var(--smp-surface, #fff);
-      color: var(--smp-text, #1a1a1a);
-      transition: border-color 0.15s, box-shadow 0.15s;
+      width: 100%;
+      height: 36px;
+      padding-inline: 34px 34px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-size: 0.86rem;
     }
+
     .search-input:focus {
       outline: none;
-      border-color: var(--smp-primary, #6366f1);
-      box-shadow: 0 0 0 3px rgba(99,102,241,0.1);
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--smp-primary) 20%, transparent);
     }
-    .search-input::placeholder { color: var(--smp-text-muted, #999); }
+
     .search-clear {
       position: absolute;
       inset-inline-end: 4px;
-      box-sizing: border-box;
-      width: 44px;
-      height: 44px;
-      background: none;
-      border: none;
-      cursor: pointer;
-      color: var(--smp-text-muted, #999);
-      padding: 0;
-      border-radius: 50%;
+      width: 28px;
+      height: 28px;
       display: grid;
       place-items: center;
-      transition: color 0.15s;
-    }
-    .search-clear:hover { color: var(--smp-text, #333); }
-    .search-clear:focus-visible,.pill:focus-visible { outline:2px solid var(--smp-primary);outline-offset:2px; }
-
-    .filter-pills {
-      display: flex;
-      gap: 0.5rem;
-      flex-wrap: wrap;
-      margin-bottom: 0.25rem;
-      align-items: center;
-    }
-    .filter-group{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
-    .pill {
-      box-sizing:border-box;
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      min-height:44px;
-      padding: 7px 12px;
-      border-radius: 8px;
-      border: 1px solid var(--smp-border, #e0e0e0);
-      background: var(--smp-surface, #fff);
-      color: var(--smp-text-muted, #666);
-      font-size: 0.875rem;
-      font-weight: 500;
+      border: none;
+      background: transparent;
+      color: var(--smp-muted);
       cursor: pointer;
-      transition: all 0.15s ease;
-      user-select: none;
+      border-radius: 4px;
     }
-    .pill:hover {
-      border-color: var(--smp-primary, #6366f1);
-      color: var(--smp-primary, #6366f1);
-      background: rgba(99,102,241,0.04);
-    }
-    .pill.active {
-      background: var(--smp-primary, #6366f1);
-      color: #fff;
-      border-color: var(--smp-primary, #6366f1);
-    }
-    .pill.active .pill-dot { background: #fff !important; }
-    .pill.active .pill-count {
-      background: rgba(255,255,255,0.25);
-      color: #fff;
-    }
-    .pill-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      flex-shrink: 0;
-    }
-    .pill-count {
-      background: var(--smp-surface-soft, #f0f0f0);
-      color: var(--smp-text-muted, #888);
-      padding: 1px 6px;
-      border-radius: 10px;
-      font-size: 0.75rem;
-      font-weight: 600;
-      min-width: 20px;
-      text-align: center;
-    }
-    .pill-reset {
-      border-style: dashed;
-      color: var(--smp-text-muted, #999);
-    }
-    .pill-reset:hover {
-      color: var(--smp-danger, #ef4444);
-      border-color: var(--smp-danger, #ef4444);
-      background: rgba(239,68,68,0.04);
-    }
-    .pill-reset svg { margin-inline-end: 2px; }
-    .filter-hint{margin:0 0 12px;color:var(--smp-muted);font-size:.875rem;line-height:1.35}
 
-    .empty-container {
+    .search-clear:hover { color: var(--smp-text); background: var(--smp-surface-soft); }
+
+    .filter-group {
       display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 4rem 2rem;
-      text-align: center;
-    }
-    .empty-illustration {
-      color: var(--smp-text-muted, #ccc);
-      margin-bottom: 1.5rem;
-    }
-    .empty-title {
-      font-size: 1.125rem;
-      font-weight: 600;
-      color: var(--smp-text, #1a1a1a);
-      margin: 0 0 0.5rem;
-    }
-    .empty-desc {
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #888);
-      margin: 0 0 1.5rem;
-      max-width: 360px;
-    }
-    .empty-container .smp-btn svg { margin-inline-end: 4px; }
-
-    .session-cards {
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-    }
-
-    .session-card {
-      display: flex;
-      border-radius: var(--smp-radius, 10px);
-      border: 1px solid var(--smp-border, #e8e8e8);
-      background: var(--smp-surface, #fff);
-      overflow: hidden;
-      transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
-    }
-    .session-card:hover {
-      border-color: var(--smp-primary, #6366f1);
-      box-shadow: 0 4px 16px rgba(99,102,241,0.08);
-    }
-
-    .card-status-bar {
-      width: 4px;
-      flex-shrink: 0;
-    }
-    .status-DRAFT .card-status-bar { background: var(--smp-secondary, #94a3b8); }
-    .status-OPEN .card-status-bar { background: var(--smp-primary, #6366f1); }
-    .status-COUNTING .card-status-bar { background: var(--smp-warning, #f59e0b); }
-    .status-REVIEW .card-status-bar { background: #8b5cf6; }
-    .status-APPROVED .card-status-bar { background: var(--smp-success, #22c55e); }
-    .status-CANCELLED .card-status-bar { background: var(--smp-danger, #ef4444); }
-
-    .card-body {
-      flex: 1;
-      padding: 1rem 1.25rem;
-      display: flex;
-      flex-direction: column;
-      gap: 0.75rem;
-      min-width: 0;
-    }
-
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: flex-start;
-      gap: 1rem;
       flex-wrap: wrap;
-    }
-    .card-identity {
-      display: flex;
-      align-items: center;
-      gap: 0.75rem;
-    }
-    .session-number {
-      font-weight: 700;
-      font-size: 1rem;
-      color: var(--smp-text, #1a1a1a);
-    }
-    .card-meta {
-      display: flex;
-      gap: 1rem;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-    .meta-item {
-      display: inline-flex;
       align-items: center;
       gap: 4px;
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #888);
     }
-    .meta-item svg { flex-shrink: 0; }
 
-    .card-progress {
-      display: flex;
-      flex-direction: column;
+    .seg-btn {
+      box-sizing: border-box;
+      display: inline-flex;
+      align-items: center;
       gap: 6px;
-    }
-    .progress-info {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-    }
-    .progress-label {
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #666);
-      font-weight: 500;
-    }
-    .progress-stats {
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #999);
-    }
-    .progress-separator { margin: 0 4px; opacity: 0.4; }
-
-    .progress-bar-track {
-      height: 6px;
-      background: var(--smp-surface-soft, #f0f0f0);
-      border-radius: 3px;
-      overflow: hidden;
-    }
-    .progress-bar-fill {
-      height: 100%;
-      border-radius: 3px;
-      transition: width 0.4s ease;
-    }
-    .progress-success { background: var(--smp-success, #22c55e); }
-    .progress-warning { background: var(--smp-warning, #f59e0b); }
-    .progress-danger { background: var(--smp-danger, #ef4444); }
-    .progress-info-bar { background: var(--smp-primary, #6366f1); }
-
-    .progress-footer {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      font-size: 0.875rem;
-      color: var(--smp-text-muted, #888);
-    }
-
-    .card-actions {
-      display: flex;
-      gap: 0.375rem;
-      flex-wrap: wrap;
-      padding-top: 0.25rem;
-      border-top: 1px solid var(--smp-border-soft, #f5f5f5);
-    }
-    .card-actions > a,.card-actions > button{box-sizing:border-box;min-width:44px;min-height:44px}
-
-    .action-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 5px 10px;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--smp-border);
       border-radius: 6px;
-      font-size: 0.875rem;
+      background: var(--smp-surface);
+      color: var(--smp-muted);
+      font-size: 0.8rem;
       font-weight: 500;
-      border: 1px solid transparent;
       cursor: pointer;
-      text-decoration: none;
-      transition: all 0.15s ease;
+      white-space: nowrap;
+      transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--smp-text);
+      background: var(--smp-surface-soft);
+    }
+
+    .seg-btn.active {
+      background: var(--smp-primary-soft);
+      border-color: color-mix(in srgb, var(--smp-primary) 45%, var(--smp-border));
+      color: var(--smp-primary);
+      font-weight: 600;
+    }
+
+    .seg-btn:focus-visible,
+    .search-clear:focus-visible {
+      outline: 2px solid var(--smp-focus-ring, var(--smp-primary));
+      outline-offset: 2px;
+    }
+
+    .seg-count {
+      font-size: 0.74rem;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.8;
+    }
+
+    .toolbar-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .filter-hint {
+      margin: 0;
+      font-size: 0.78rem;
+      color: var(--smp-muted);
+    }
+
+    .table-panel {
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      overflow: hidden;
+    }
+
+    .table-wrap { overflow-x: auto; }
+
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+
+    .data-table th {
+      text-align: start;
+      padding: 10px 14px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--smp-muted);
+      background: var(--smp-surface-soft);
+      border-bottom: 1px solid var(--smp-border);
       white-space: nowrap;
     }
-    .action-btn svg { flex-shrink: 0; }
 
-    .action-view {
-      color: var(--smp-text-muted, #666);
-      border-color: var(--smp-border, #e0e0e0);
-      background: transparent;
-    }
-    .action-view:hover {
-      border-color: var(--smp-primary, #6366f1);
-      color: var(--smp-primary, #6366f1);
-      background: rgba(99,102,241,0.04);
+    .data-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+      vertical-align: middle;
     }
 
-    .action-primary {
-      color: #fff;
-      background: var(--smp-primary, #6366f1);
-      border-color: var(--smp-primary, #6366f1);
-    }
-    .action-primary:hover { opacity: 0.9; }
+    .data-table tbody tr:last-child td { border-bottom: none; }
+    .data-table tbody tr:hover { background: var(--smp-surface-soft); }
 
-    .action-warning {
-      color: #fff;
-      background: var(--smp-warning, #f59e0b);
-      border-color: var(--smp-warning, #f59e0b);
-    }
-    .action-warning:hover { opacity: 0.9; }
-
-    .action-violet {
-      color: #fff;
-      background: #8b5cf6;
-      border-color: #8b5cf6;
-    }
-    .action-violet:hover { opacity: 0.9; }
-
-    .action-danger {
-      color: var(--smp-danger, #ef4444);
-      border-color: var(--smp-danger, #ef4444);
-      background: transparent;
-    }
-    .action-danger:hover {
-      background: rgba(239,68,68,0.06);
+    .session-num {
+      font-weight: 600;
+      color: var(--smp-text);
+      text-decoration: none;
+      font-variant-numeric: tabular-nums;
     }
 
-    .action-btn:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
+    .session-num:hover {
+      color: var(--smp-primary);
+      text-decoration: underline;
     }
 
-    .session-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--smp-border);margin-top:12px;padding-top:12px}
-    .pagination-summary,.pagination-page{font-size:.875rem;line-height:1.35;color:var(--smp-muted)}
-    .pagination-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-    .pagination-controls button{min-height:44px}
+    .row-sub {
+      font-size: 0.76rem;
+      color: var(--smp-muted);
+      margin-top: 2px;
+    }
+
+    .scope-text { color: var(--smp-text-secondary); }
+
+    .progress-cell { min-width: 136px; }
+
+    .progress-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+      margin-bottom: 4px;
+    }
+
+    .progress-top .row-sub {
+      margin-top: 0;
+      font-weight: 400;
+    }
+
+    .progress-track {
+      height: 5px;
+      border-radius: 3px;
+      background: var(--smp-surface-soft);
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--smp-primary);
+      border-radius: 3px;
+    }
+
+    .num {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .date-cell {
+      font-size: 0.8rem;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .actions-col {
+      text-align: end;
+      white-space: nowrap;
+    }
+
+    .row-actions {
+      display: inline-flex;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+    }
+
+    .empty-container {
+      display: grid;
+      justify-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 48px 20px;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      color: var(--smp-muted);
+    }
+
+    .empty-title {
+      margin: 4px 0 0;
+      font-size: 1rem;
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+
+    .empty-desc {
+      margin: 0 0 10px;
+      font-size: 0.86rem;
+      max-width: 40ch;
+    }
+
+    .session-pagination {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--smp-border);
+    }
+
+    .pagination-summary,
+    .pagination-page {
+      font-size: 0.82rem;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .pagination-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 2000;
+      display: grid;
+      place-items: center;
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.45);
+    }
+
+    .modal-card {
+      width: min(440px, 100%);
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      padding: 20px;
+      display: grid;
+      gap: 12px;
+    }
+
+    .modal-card h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+
+    .modal-card p {
+      margin: 0;
+      font-size: 0.86rem;
+      color: var(--smp-muted);
+      line-height: 1.45;
+    }
+
+    .modal-field {
+      display: grid;
+      gap: 6px;
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--smp-text-secondary);
+    }
+
+    .modal-input {
+      box-sizing: border-box;
+      width: 100%;
+      height: 36px;
+      padding: 0 10px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-size: 0.86rem;
+    }
+
+    .modal-input:focus {
+      outline: none;
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--smp-primary) 20%, transparent);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 4px;
+    }
 
     @media (max-width: 768px) {
-      .top-bar { flex-direction: column; align-items: stretch; }
-      .search-box{width:100%;min-width:0}
-      .search-input { width: 100%; }
-      .filter-group{width:100%}
-      .session-pagination{align-items:stretch}
-      .pagination-controls{justify-content:space-between;width:100%}
-      .pagination-controls button{flex:1 1 0}
-      .card-top { flex-direction: column; }
-      .card-meta { gap: 0.5rem; }
+      .search-box { max-width: none; }
+      .session-pagination { align-items: stretch; }
+      .pagination-controls { justify-content: space-between; width: 100%; }
     }
   `],
 })
@@ -616,18 +737,20 @@ export class InventorySessionListPage {
   readonly isAdmin = computed(() => this.authSession.role() === 'ADMIN');
   readonly activeStatusFilter = signal<string>('');
   readonly activeScopeFilter = signal<string>('');
+  readonly cancelTarget = signal<InventorySessionResponse | null>(null);
+  cancelReason = '';
 
   readonly InventorySessionStatus = InventorySessionStatus;
   readonly InventoryScope = InventoryScope;
 
   readonly statusFilters = [
-    { value: '', labelKey: 'common.all', color: '#94a3b8' },
-    { value: 'DRAFT', labelKey: 'inventory.session.status_draft', color: '#94a3b8' },
-    { value: 'OPEN', labelKey: 'inventory.session.status_open', color: '#6366f1' },
-    { value: 'COUNTING', labelKey: 'inventory.session.status_counting', color: '#f59e0b' },
-    { value: 'REVIEW', labelKey: 'inventory.session.status_review', color: '#8b5cf6' },
-    { value: 'APPROVED', labelKey: 'inventory.session.status_approved', color: '#22c55e' },
-    { value: 'CANCELLED', labelKey: 'inventory.session.status_cancelled', color: '#ef4444' },
+    { value: '', labelKey: 'common.all' },
+    { value: 'DRAFT', labelKey: 'inventory.session.status_draft' },
+    { value: 'OPEN', labelKey: 'inventory.session.status_open' },
+    { value: 'COUNTING', labelKey: 'inventory.session.status_counting' },
+    { value: 'REVIEW', labelKey: 'inventory.session.status_review' },
+    { value: 'APPROVED', labelKey: 'inventory.session.status_approved' },
+    { value: 'CANCELLED', labelKey: 'inventory.session.status_cancelled' },
   ];
 
   constructor() {
@@ -654,13 +777,24 @@ export class InventorySessionListPage {
 
   onCancel(session: InventorySessionResponse): void {
     if (this.store.saving()) return;
-    const reason = prompt(this.translate.instant('inventory.session.action.cancel_reason_optional'));
-    if (reason !== null) {
-      this.store.cancel(session.id, reason || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => this.toast.success(this.translate.instant('inventory.session.toast.cancelled')),
-        error: () => this.toast.error(this.store.actionError() ?? this.translate.instant('inventory.session.toast.cancel_error')),
-      });
-    }
+    this.cancelReason = '';
+    this.cancelTarget.set(session);
+  }
+
+  closeCancelModal(): void {
+    this.cancelReason = '';
+    this.cancelTarget.set(null);
+  }
+
+  confirmCancel(): void {
+    const target = this.cancelTarget();
+    if (!target || this.store.saving()) return;
+    const reason = this.cancelReason.trim();
+    this.closeCancelModal();
+    this.store.cancel(target.id, reason || undefined).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => this.toast.success(this.translate.instant('inventory.session.toast.cancelled')),
+      error: () => this.toast.error(this.store.actionError() ?? this.translate.instant('inventory.session.toast.cancel_error')),
+    });
   }
 
   canCancel(session: InventorySessionResponse): boolean {
@@ -679,8 +813,7 @@ export class InventorySessionListPage {
   }
 
   statusLabel(status: InventorySessionStatus): string {
-    const key = `inventory.session.status_${status.toLowerCase()}`;
-    return this.translate.instant(key);
+    return this.translate.instant(`inventory.session.status_${status.toLowerCase()}`);
   }
 
   setStatusFilter(status: string): void {
@@ -735,12 +868,5 @@ export class InventorySessionListPage {
   getProgressPercent(session: InventorySessionResponse): number {
     if (!session.totalExpected || session.totalExpected === 0) return 0;
     return Math.min(100, (session.totalCounted / session.totalExpected) * 100);
-  }
-
-  getProgressTone(session: InventorySessionResponse): string {
-    const diff = Math.abs(session.totalDifference);
-    if (diff === 0) return 'success';
-    if (diff < 10) return 'warning';
-    return 'danger';
   }
 }

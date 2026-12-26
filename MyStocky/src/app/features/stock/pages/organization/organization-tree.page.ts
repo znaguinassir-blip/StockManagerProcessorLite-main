@@ -1,7 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import { LocationStore } from '../../stores/location.store';
 import { CreateLocationCommand, LocationKind, LocationTreeNode, childKindsFor } from '../../models/location.model';
@@ -16,6 +16,7 @@ import { resolveTreePath, treePathLabel, MAX_LOCATION_DEPTH } from '../../utils/
 import { LocationCreateModalComponent } from '../../components/location-create-modal/location-create-modal.component';
 import { LocationArchiveModalComponent } from '../../components/location-archive-modal/location-archive-modal.component';
 import { SmpButtonComponent } from '../../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../../shared/ui/smp-icon.component';
 
 interface FlatNode {
   node: LocationTreeNode;
@@ -46,24 +47,26 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
-    CommonModule, FormsModule, TranslatePipe,
+    CommonModule, FormsModule, RouterLink, TranslatePipe,
     PageHeaderComponent, SkeletonListComponent,
     ErrorStateComponent, EmptyStateComponent,
-    LocationCreateModalComponent, LocationArchiveModalComponent, SmpButtonComponent,
+    LocationCreateModalComponent, LocationArchiveModalComponent, SmpButtonComponent, SmpIconComponent,
   ],
   template: `
-    <div class="org-page-header-row">
-      <app-page-header
-        [title]="'stock.organization.title' | translate"
-        [subtitle]="'stock.organization.subtitle' | translate"
-        [description]="'stock.organization.desc' | translate"
-      />
-      <div class="header-actions" *ngIf="isAdmin()">
-        <button smpButton variant="primary" type="button" (click)="openCreateModal(null)">
-          {{ 'stock.organization.create_location_title' | translate }}
-        </button>
-      </div>
-    </div>
+    <app-page-header
+      [title]="'stock.organization.title' | translate"
+      [subtitle]="'stock.organization.subtitle' | translate"
+      [description]="'stock.organization.desc' | translate"
+    >
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/locations">
+        <smp-icon name="warehouse" size="xs" />
+        <span>{{ 'nav.stock_locations_config' | translate }}</span>
+      </a>
+      <button smpButton variant="primary" size="sm" type="button" *ngIf="isAdmin()" (click)="openCreateModal(null)">
+        <smp-icon name="plus" size="xs" />
+        <span>{{ 'stock.organization.create_location_title' | translate }}</span>
+      </button>
+    </app-page-header>
 
     @if (locationStore.loading()) {
       <app-skeleton-list variant="table-row" [rows]="5" />
@@ -87,6 +90,7 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
         <div class="org-panel org-tree-panel">
           <div class="panel-header">
             <div class="search-bar">
+              <smp-icon class="search-icon" name="search" size="xs" />
               <input
                 type="text"
                 class="smp-input search-input"
@@ -97,8 +101,8 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
               />
             </div>
             <div class="tree-controls">
-              <button smpButton variant="secondary" type="button" (click)="expandAll()">{{ 'stock.organization.expand_all' | translate }}</button>
-              <button smpButton variant="secondary" type="button" (click)="collapseAll()">{{ 'stock.organization.collapse_all' | translate }}</button>
+              <button smpButton variant="secondary" size="sm" type="button" (click)="expandAll()">{{ 'stock.organization.expand_all' | translate }}</button>
+              <button smpButton variant="secondary" size="sm" type="button" (click)="collapseAll()">{{ 'stock.organization.collapse_all' | translate }}</button>
             </div>
           </div>
 
@@ -122,8 +126,9 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
                 <button *ngIf="fn.hasChildren" type="button" class="toggle-btn"
                   [attr.aria-expanded]="fn.expanded"
                   [attr.aria-label]="(fn.expanded ? 'stock.organization.collapse_node' : 'stock.organization.expand_node') | translate:{label: fn.node.label || fn.node.code}"
+                  [title]="(fn.expanded ? 'stock.organization.collapse_node' : 'stock.organization.expand_node') | translate:{label: fn.node.label || fn.node.code}"
                   (click)="toggleNode(fn)">
-                  <span [class.expanded]="fn.expanded" aria-hidden="true">›</span>
+                  <smp-icon class="toggle-chevron" [class.expanded]="fn.expanded" name="chevron-right" size="xs" [rtlFlip]="true" />
                 </button>
               </div>
             }
@@ -190,7 +195,7 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
 
               <!-- Hierarchy Rules & Safety Indicator -->
               <div class="rules-card" [class.max-depth-warning]="selectedDepth() >= 2">
-                <div class="rule-icon">{{ selectedDepth() >= 2 ? '🔒' : 'ℹ️' }}</div>
+                <smp-icon class="rule-icon" [name]="selectedDepth() >= 2 ? 'lock' : 'info'" size="sm" />
                 <div class="rule-text">
                   <span *ngIf="selectedDepth() < 2" [innerHTML]="'stock.organization.depth_remaining' | translate:{count: 2 - selectedDepth()}"></span>
                   <span *ngIf="selectedDepth() >= 2">
@@ -202,16 +207,18 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
 
               <!-- Contextual Action Bar -->
               <div class="detail-actions" *ngIf="isAdmin()">
-                <button smpButton variant="primary" type="button"
+                <button smpButton variant="primary" size="sm" type="button"
                   [disabled]="selectedDepth() >= 2"
                   (click)="openCreateModal(selectedNode()!.code)"
                 >
-                  {{ 'stock.organization.action_add_child' | translate }}
+                  <smp-icon name="plus" size="xs" />
+                  <span>{{ 'stock.organization.action_add_child' | translate }}</span>
                 </button>
-                <button smpButton variant="danger" type="button"
+                <button smpButton variant="danger" size="sm" type="button"
                   (click)="openArchiveModal()"
                 >
-                  {{ 'stock.organization.action_archive' | translate }}
+                  <smp-icon name="archive" size="xs" />
+                  <span>{{ 'stock.organization.action_archive' | translate }}</span>
                 </button>
               </div>
             </div>
@@ -247,71 +254,69 @@ function flattenTree(nodes: LocationTreeNode[], depth: number, expanded: Set<str
   `,
   styles: [`
     :host{display:block;min-width:0}
-    .org-page-header-row{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--smp-space-4);margin-bottom:var(--smp-space-4)}
     .org-layout{display:grid;grid-template-columns:minmax(300px,360px) minmax(0,1fr);gap:var(--smp-space-4);align-items:start}
-    .org-panel{min-width:0;background:var(--smp-surface);border:1px solid var(--smp-border);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;box-shadow:var(--smp-shadow-soft)}
-    .panel-header{padding:var(--smp-space-4);border-bottom:1px solid var(--smp-border);display:grid;gap:var(--smp-space-3);background:var(--smp-surface-soft)}
-    .search-bar{min-width:0}
-    .search-input{width:100%;min-height:42px;font-size:var(--smp-text-sm);border-radius:6px}
-    .tree-controls{display:flex;flex-wrap:wrap;gap:var(--smp-space-2)}
-    .tree-container{padding:var(--smp-space-2);overflow-y:auto;max-height:680px;display:flex;flex-direction:column;gap:4px}
-    .org-node{display:grid;grid-template-columns:minmax(0,1fr) 36px;align-items:center;gap:4px;min-width:0;padding-block:2px;border-radius:6px}
+    .org-panel{min-width:0;background:var(--smp-surface);border:1px solid var(--smp-border);border-radius:var(--smp-radius-md,8px);display:flex;flex-direction:column;overflow:hidden}
+    .panel-header{padding:var(--smp-space-3) var(--smp-space-4);border-bottom:1px solid var(--smp-border);display:grid;gap:var(--smp-space-2);background:var(--smp-surface-soft)}
+    .search-bar{position:relative;min-width:0;display:flex;align-items:center}
+    .search-icon{position:absolute;inset-inline-start:10px;color:var(--smp-muted);pointer-events:none}
+    .search-input{width:100%;height:36px;padding-inline-start:32px;padding-inline-end:10px;font-size:var(--smp-text-sm);border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);background:var(--smp-surface);color:var(--smp-text)}
+    .tree-controls{display:flex;flex-wrap:wrap;gap:6px}
+    .tree-container{padding:var(--smp-space-2);overflow-y:auto;max-height:680px;display:flex;flex-direction:column;gap:2px}
+    .org-node{display:grid;grid-template-columns:minmax(0,1fr) 32px;align-items:center;gap:4px;min-width:0;padding-block:2px;border-radius:var(--smp-radius-sm,6px)}
     .org-node:hover{background:var(--smp-surface-soft)}
     .org-node.selected{background:var(--smp-primary-soft)}
-    .node-select{display:grid;grid-template-columns:32px minmax(0,1fr) auto auto;align-items:center;gap:var(--smp-space-2);min-width:0;min-height:44px;padding:6px 8px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--smp-text);text-align:start;cursor:pointer}
-    .org-node.selected .node-select{border-color:var(--smp-primary);background:var(--smp-surface)}
-    .node-select:focus-visible,.toggle-btn:focus-visible{outline:3px solid var(--smp-focus-ring,var(--smp-primary));outline-offset:1px}
-    .toggle-btn{width:36px;height:36px;display:grid;place-items:center;border:1px solid var(--smp-border);border-radius:6px;background:var(--smp-surface);color:var(--smp-text);cursor:pointer}
-    .toggle-btn:hover{border-color:var(--smp-primary);background:var(--smp-primary-soft)}
-    .toggle-btn span{display:block;font-size:1.4rem;line-height:1;transition:transform .15s ease}
-    .toggle-btn span.expanded{transform:rotate(90deg)}
-    .node-icon{width:28px;height:28px;object-fit:contain;flex-shrink:0}
+    .node-select{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;align-items:center;gap:var(--smp-space-2);min-width:0;min-height:40px;padding:6px 8px;border:1px solid transparent;border-radius:var(--smp-radius-sm,6px);background:transparent;color:var(--smp-text);text-align:start;cursor:pointer}
+    .org-node.selected .node-select{border-color:color-mix(in srgb,var(--smp-primary) 35%,var(--smp-border));background:var(--smp-surface)}
+    .node-select:focus-visible,.toggle-btn:focus-visible{outline:2px solid var(--smp-primary);outline-offset:1px}
+    .toggle-btn{width:30px;height:30px;display:grid;place-items:center;border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);background:var(--smp-surface);color:var(--smp-muted);cursor:pointer;transition:border-color .14s ease,color .14s ease,background .14s ease}
+    .toggle-btn:hover{border-color:var(--smp-primary);background:var(--smp-primary-soft);color:var(--smp-primary)}
+    .toggle-chevron{transition:transform .15s ease}
+    .toggle-chevron.expanded{transform:rotate(90deg)}
+    .node-icon{width:24px;height:24px;object-fit:contain;flex-shrink:0}
     .node-content{display:grid;gap:2px;min-width:0}
-    .org-label{font-size:var(--smp-text-sm);font-weight:750;color:var(--smp-text);overflow-wrap:anywhere}
+    .org-label{font-size:var(--smp-text-sm);font-weight:700;color:var(--smp-text);overflow-wrap:anywhere}
     .node-path-hint{font-size:var(--smp-text-xs);color:var(--smp-muted);overflow-wrap:anywhere}
-    .child-count-badge{min-width:24px;padding:3px 6px;border:1px solid var(--smp-border);border-radius:4px;background:var(--smp-surface-soft);color:var(--smp-text);font-size:var(--smp-text-xs);font-weight:800;text-align:center;font-variant-numeric:tabular-nums}
-    .tier-pill{padding:4px 6px;border-radius:4px;font-size:var(--smp-text-xs);font-weight:800;white-space:nowrap}
+    .child-count-badge{min-width:22px;padding:2px 6px;border:1px solid var(--smp-border);border-radius:4px;background:var(--smp-surface-soft);color:var(--smp-text-secondary);font-size:var(--smp-text-xs);font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+    .tier-pill{padding:2px 6px;border-radius:4px;font-size:var(--smp-text-xs);font-weight:700;white-space:nowrap}
     .tier-pill[data-depth="0"],.detail-badge[data-depth="0"]{background:var(--smp-primary-soft);color:var(--smp-primary)}
     .tier-pill[data-depth="1"],.detail-badge[data-depth="1"]{background:var(--smp-success-soft);color:var(--smp-success)}
     .tier-pill[data-depth="2"],.detail-badge[data-depth="2"]{background:var(--smp-warning-soft);color:var(--smp-warning)}
     .org-detail-panel{padding:var(--smp-space-5)}
     .detail-empty{min-height:320px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--smp-muted);gap:var(--smp-space-3);text-align:center}
-    .empty-icon{display:grid;place-items:center;width:52px;height:52px;padding:8px;border-radius:8px;background:var(--smp-primary-soft);object-fit:contain}
-    .empty-text{max-width:34ch;font-size:var(--smp-text-sm);font-weight:650;line-height:1.5}
+    .empty-icon{display:grid;place-items:center;width:48px;height:48px;padding:8px;border-radius:var(--smp-radius-md,8px);background:var(--smp-surface-soft);border:1px solid var(--smp-border);object-fit:contain}
+    .empty-text{max-width:34ch;font-size:var(--smp-text-sm);font-weight:600;line-height:1.5}
     .detail-content{display:grid;gap:var(--smp-space-4)}
     .detail-header{display:flex;align-items:flex-start;justify-content:space-between;padding-bottom:var(--smp-space-3);border-bottom:1px solid var(--smp-border-soft)}
     .detail-title-wrap{display:flex;align-items:center;gap:var(--smp-space-3);min-width:0}
-    .detail-icon{width:42px;height:42px;object-fit:contain;flex:0 0 42px}
-    .detail-name{margin:0;font-size:var(--smp-text-xl);font-weight:800;color:var(--smp-text);overflow-wrap:anywhere;letter-spacing:0}
-    .detail-badge{display:inline-flex;font-size:var(--smp-text-xs);font-weight:800;padding:4px 7px;border-radius:4px;margin-top:6px}
+    .detail-icon{width:38px;height:38px;object-fit:contain;flex:0 0 38px}
+    .detail-name{margin:0;font-size:var(--smp-text-lg,1.1rem);font-weight:750;color:var(--smp-text);overflow-wrap:anywhere;letter-spacing:-0.01em}
+    .detail-badge{display:inline-flex;font-size:var(--smp-text-xs);font-weight:700;padding:2px 7px;border-radius:4px;margin-top:4px}
     .relations-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--smp-space-2)}
-    .relation-card{min-width:0;background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:6px;padding:var(--smp-space-3);display:grid;gap:4px}
-    .relation-lbl{font-size:var(--smp-text-xs);font-weight:800;text-transform:uppercase;color:var(--smp-muted)}
+    .relation-card{min-width:0;background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);padding:var(--smp-space-3);display:grid;gap:3px}
+    .relation-lbl{font-size:var(--smp-text-xs);font-weight:700;color:var(--smp-muted)}
     .relation-val{font-size:var(--smp-text-sm);font-weight:650;color:var(--smp-text);overflow-wrap:anywhere}
-    .section-label{display:block;font-size:var(--smp-text-xs);font-weight:800;text-transform:uppercase;color:var(--smp-muted);margin-bottom:6px}
-    .breadcrumb-box{background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:6px;padding:var(--smp-space-3);font-size:var(--smp-text-sm);font-weight:650;color:var(--smp-text);overflow-wrap:anywhere}
-    .metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--smp-space-2)}
-    .metric-card{min-width:0;background:var(--smp-surface);border:1px solid var(--smp-border);border-radius:6px;padding:var(--smp-space-3);display:flex;flex-direction:column;align-items:flex-start;text-align:start}
-    .metric-card:nth-child(1){border-top:3px solid var(--smp-primary)}
-    .metric-card:nth-child(2){border-top:3px solid var(--smp-success)}
-    .metric-card:nth-child(3){border-top:3px solid var(--smp-warning)}
-    .metric-val{font-size:var(--smp-text-xl);font-weight:850;color:var(--smp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-    .metric-lbl{font-size:var(--smp-text-xs);color:var(--smp-muted);font-weight:650;margin-top:4px}
-    .rules-card{display:flex;align-items:flex-start;gap:var(--smp-space-3);background:var(--smp-primary-soft);border:1px solid var(--smp-primary);border-radius:6px;padding:var(--smp-space-3);color:var(--smp-text);font-size:var(--smp-text-sm);line-height:1.5}
-    .rules-card.max-depth-warning{background:var(--smp-warning-soft);border-color:var(--smp-warning)}
-    .rule-icon{flex:0 0 auto;font-size:1.1rem;line-height:1.3}
-    .detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--smp-space-2);padding-top:var(--smp-space-3);border-top:1px solid var(--smp-border)}
+    .section-label{display:block;font-size:var(--smp-text-xs);font-weight:700;color:var(--smp-muted);margin-bottom:5px}
+    .breadcrumb-box{background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);padding:9px 12px;font-size:var(--smp-text-sm);font-weight:600;color:var(--smp-text);overflow-wrap:anywhere}
+    .metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);background:var(--smp-surface);overflow:hidden}
+    .metric-card{min-width:0;padding:12px 14px;display:flex;flex-direction:column;align-items:flex-start;text-align:start;border-inline-end:1px solid var(--smp-border)}
+    .metric-card:last-child{border-inline-end:0}
+    .metric-val{font-size:1.25rem;font-weight:750;color:var(--smp-text);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;line-height:1.2}
+    .metric-lbl{font-size:var(--smp-text-xs);color:var(--smp-muted);font-weight:600;margin-top:3px}
+    .rules-card{display:flex;align-items:flex-start;gap:10px;background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:var(--smp-radius-sm,6px);padding:10px 12px;color:var(--smp-text-secondary);font-size:var(--smp-text-sm);line-height:1.45}
+    .rules-card.max-depth-warning{background:var(--smp-warning-soft);border-color:color-mix(in srgb,var(--smp-warning) 35%,var(--smp-border));color:var(--smp-text)}
+    .rule-icon{flex:0 0 auto;margin-top:2px;color:var(--smp-primary)}
+    .rules-card.max-depth-warning .rule-icon{color:var(--smp-warning)}
+    .detail-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:var(--smp-space-3);border-top:1px solid var(--smp-border)}
     @media(max-width:900px){.org-layout{grid-template-columns:minmax(0,1fr)}.tree-container{max-height:420px}}
     @media(max-width:640px){
-      .org-page-header-row{flex-direction:column}
-      .org-page-header-row .header-actions{width:100%}
-      .header-actions button{width:100%}
       .org-detail-panel{padding:var(--smp-space-4)}
       .relations-grid{grid-template-columns:minmax(0,1fr)}
-      .metrics-grid{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
-      .node-select{grid-template-columns:28px minmax(0,1fr) auto;gap:6px;padding-inline:6px}
+      .metrics-grid{grid-template-columns:1fr}
+      .metric-card{border-inline-end:0;border-bottom:1px solid var(--smp-border)}
+      .metric-card:last-child{border-bottom:0}
+      .node-select{grid-template-columns:24px minmax(0,1fr) auto;gap:6px;padding-inline:6px}
       .tier-pill{grid-column:2;justify-self:start}
-      .node-icon{width:24px;height:24px}
+      .node-icon{width:22px;height:22px}
       .detail-actions button{flex:1 1 100%}
     }
   `],

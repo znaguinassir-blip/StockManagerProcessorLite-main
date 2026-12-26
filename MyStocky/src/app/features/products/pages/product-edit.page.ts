@@ -18,6 +18,7 @@ import { validateAll, required, skuFormat, firstError } from '../../../shared/fo
 import { getCurrency } from '../../../core/config/geo-currency.registry';
 import { ToastService } from '../../../core/services/toast.service';
 import { ProductImageManagerComponent } from '../components/product-image-manager.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 
 @Component({
   selector: 'app-product-edit-page',
@@ -27,7 +28,7 @@ import { ProductImageManagerComponent } from '../components/product-image-manage
     CommonModule, FormsModule, RouterLink, TranslatePipe,
     PageHeaderComponent, ErrorStateComponent, SkeletonListComponent,
     SmpFieldComponent, AppFormActionsComponent, AppValidationSummaryComponent,
-    ProductImageManagerComponent,
+    ProductImageManagerComponent, SmpButtonComponent,
   ],
   template: `
     <app-page-header
@@ -35,7 +36,7 @@ import { ProductImageManagerComponent } from '../components/product-image-manage
       [title]="(product()?.designation ?? ('products.edit.title_fallback' | translate))"
       [description]="'products.edit.description' | translate"
     >
-      <a class="smp-action-secondary" [routerLink]="['/app/products', productId]">{{ 'products.edit.back_to_detail' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" [routerLink]="['/app/products', productId]">{{ 'products.edit.back_to_detail' | translate }}</a>
     </app-page-header>
 
     <app-skeleton-list *ngIf="loading()" [rows]="5" />
@@ -162,21 +163,21 @@ import { ProductImageManagerComponent } from '../components/product-image-manage
     </ng-container>
   `,
   styles: [`
-    .edit-form { max-width:920px; display:grid; gap:18px }
-    .edit-media { max-width:920px; margin-top:18px }
-    .pricing-integrity-warning { display:grid; gap:8px; padding:14px 16px; border:1px solid var(--smp-warning-border); border-radius:var(--smp-radius-md); background:var(--smp-warning-soft); color:var(--smp-text); }
-    .pricing-integrity-warning a { color:var(--smp-primary); font-weight:750; text-decoration:underline; }
-    .form-card { background:var(--smp-surface); border:1px solid var(--smp-border-soft); border-radius:12px; padding:var(--smp-space-4) var(--smp-space-5) }
-    .form-card h3 { font-size:var(--smp-text-md); font-weight:800; margin:0 0 var(--smp-space-3) 0; color:var(--smp-primary) }
-    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+    .edit-form { max-width:960px; display:grid; gap:14px }
+    .edit-media { max-width:960px; margin-top:14px }
+    .pricing-integrity-warning { display:grid; gap:6px; padding:12px 14px; border:1px solid var(--smp-warning-border); border-radius:var(--smp-radius-sm); background:var(--smp-warning-soft); color:var(--smp-text); font-size:var(--smp-text-sm); }
+    .pricing-integrity-warning a { color:var(--smp-primary); font-weight:600; text-decoration:underline; }
+    .form-card { background:var(--smp-surface); border:1px solid var(--smp-border); border-radius:var(--smp-radius-md); padding:16px 18px }
+    .form-card h3 { font-size:var(--smp-text-md, 0.96rem); font-weight:700; margin:0 0 12px 0; color:var(--smp-text); padding-bottom:10px; border-bottom:1px solid var(--smp-border-soft); }
+    .form-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 14px }
     @media(max-width:760px){.form-grid{grid-template-columns:1fr}}
-    .tax-readonly { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--smp-border-soft); border-radius: var(--smp-radius-lg); background: var(--smp-surface-soft); }
-    .smp-label { display: block; color: var(--smp-muted); font-weight: 850; font-size: .82rem; margin-bottom: 6px; }
+    .tax-readonly { grid-column: 1 / -1; padding: 12px 14px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft); }
+    .smp-label { display: block; color: var(--smp-muted); font-weight: 600; font-size: 0.74rem; margin-bottom: 6px; }
     .tax-readonly-value { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-    .tax-badge { display: inline-block; padding: 4px 10px; border-radius: 6px; font-weight: 700; font-size: .82rem; background: var(--smp-primary-soft); color: var(--smp-primary); letter-spacing: .03em; }
-    .tax-badge.tax-none { background: var(--smp-surface); color: var(--smp-muted); border: 1px dashed var(--smp-border); }
-    .tax-name { font-weight: 600; color: var(--smp-text); }
-    .tax-locked { margin-inline-start: auto; font-size: .78rem; color: var(--smp-muted); font-weight: 500; }
+    .tax-badge { display: inline-block; font-weight: 700; font-size: 0.82rem; color: var(--smp-text); font-variant-numeric: tabular-nums; }
+    .tax-badge.tax-none { color: var(--smp-muted); font-weight: 500; }
+    .tax-name { font-weight: 500; color: var(--smp-text-secondary); font-size: 0.84rem; }
+    .tax-locked { margin-inline-start: auto; font-size: 0.75rem; color: var(--smp-muted); font-weight: 500; }
   `],
 })
 export class ProductEditPage implements OnInit {

@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal, Renderer2, OnInit, NgZone, Injector } from '@angular/core';
-import { RouterOutlet, Router, Event, NavigationEnd } from '@angular/router';
+import { RouterOutlet, Router } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { IonApp } from '@ionic/angular/standalone';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { filter } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { SplashScreenComponent } from './shared/ui/splash-screen.component';
 import { TranslationService } from './core/services/translation.service';
+import { ThemeService } from './core/services/theme.service';
 import { BackendHealthService } from './core/services/backend-health.service';
 import { StartupDiagnosticService } from './core/services/startup-diagnostic.service';
 import { DefaultLocationService } from './core/services/default-location.service';
@@ -19,7 +19,15 @@ import { LocationStore } from './features/stock/stores/location.store';
   imports: [CommonModule, IonApp, RouterOutlet, SplashScreenComponent],
   template: `
     <ion-app>
-      <app-splash-screen *ngIf="showSplashScreen()" [diagnostics]="diagnostics()" (retry)="retryBackend()" (quit)="quitApp()" />
+      <app-splash-screen
+        *ngIf="showSplashScreen()"
+        [diagnostics]="diagnostics()"
+        [endpoint]="apiEndpoint()"
+        [latencyMs]="lastLatencyMs()"
+        [previewMode]="isPreviewMode()"
+        (retry)="retryBackend()"
+        (quit)="quitApp()"
+      />
       <app-splash-screen *ngIf="showOutroScreen()" mode="outro" />
       <router-outlet />
     </ion-app>
@@ -29,22 +37,28 @@ export class AppComponent implements OnInit {
   readonly trackByIndex = (i: number) => i;
   private readonly router = inject(Router);
   private readonly translationService = inject(TranslationService);
+  private readonly themeService = inject(ThemeService);
   private readonly renderer = inject(Renderer2);
   private readonly destroyRef = inject(DestroyRef);
   private readonly backendHealth = inject(BackendHealthService);
   private readonly ngZone = inject(NgZone);
   private readonly startupDiagnostic = inject(StartupDiagnosticService);
-  // Injector used for lazy, conditional resolution of optional startup services (avoids test-time provider issues)
   private readonly injector = inject(Injector);
 
   readonly showSplashScreen = signal(true);
   readonly showOutroScreen = signal(false);
   readonly diagnostics = this.startupDiagnostic.steps;
+  readonly apiEndpoint = signal('/api/setup/status');
+  readonly lastLatencyMs = signal<number | null>(null);
+  readonly isPreviewMode = this.backendHealth.previewMode;
+
   private splashClosing = false;
   private autoRetryCount = 0;
   private readonly MAX_AUTO_RETRIES = 2;
 
   ngOnInit(): void {
+    // Ensure theme is applied immediately before first paint of splash
+    void this.themeService.effectiveTheme();
     this.setDocumentDirection();
     this.initializeApp();
     this.listenForAppClosing();
@@ -59,21 +73,70 @@ export class AppComponent implements OnInit {
   private initializeApp(): void {
     const isElectron = !!(window as any).electronAPI;
 
-    this.startupDiagnostic.define([
-      { key: 'INIT', label: 'splash.step_init', state: 'WAITING' },
-      { key: 'JRE', label: 'splash.step_jre', state: 'WAITING' },
-      { key: 'BACKEND', label: 'splash.step_backend', state: 'WAITING' },
-      { key: 'DATABASE', label: 'splash.step_database', state: 'WAITING' },
-    ]);
-
     if (isElectron) {
+      this.startupDiagnostic.define([
+        { key: 'INIT', label: 'splash.step_init', state: 'WAITING' },
+        { key: 'JRE', label: 'splash.step_jre', state: 'WAITING' },
+        { key: 'BACKEND', label: 'splash.step_backend', state: 'WAITING' },
+        { key: 'DATABASE', label: 'splash.step_database', state: 'WAITING' },
+      ]);
       this.startElectronStartup();
     } else {
-      this.startupDiagnostic.update('INIT', 'OK');
-      this.startupDiagnostic.update('JRE', 'OK');
-      this.startupDiagnostic.update('BACKEND', 'CHECKING');
-      this.startBrowserStartup();
+      this.startupDiagnostic.define([
+        { key: 'INIT', label: 'splash.step_init', state: 'WAITING' },
+        { key: 'I18N', label: 'splash.step_i18n', state: 'WAITING' },
+        { key: 'BACKEND', label: 'splash.step_backend', state: 'WAITING' },
+        { key: 'CONFIG', label: 'splash.step_config', state: 'WAITING' },
+      ]);
+      void this.runBrowserStartup();
     }
+  }
+
+  private async runBrowserStartup(): Promise<void> {
+    this.splashClosing = false;
+
+    // 1. Verify preferences & local storage availability
+    this.startupDiagnostic.update('INIT', 'CHECKING');
+    try {
+      const probeKey = '__smp_probe__';
+      localStorage.setItem(probeKey, '1');
+      localStorage.removeItem(probeKey);
+      this.startupDiagnostic.update('INIT', 'OK');
+    } catch {
+      this.startupDiagnostic.update('INIT', 'FAILED', 'splash.backend_failed', 'Storage unavailable');
+      return;
+    }
+
+    // 2. Load active translation bundle
+    this.startupDiagnostic.update('I18N', 'CHECKING');
+    const i18nLoaded = await this.translationService.ensureLoaded();
+    this.setDocumentDirection();
+    if (!i18nLoaded) {
+      this.startupDiagnostic.update('I18N', 'FAILED', 'splash.backend_failed', 'i18n bundle failed to load');
+      return;
+    }
+    this.startupDiagnostic.update('I18N', 'OK');
+
+    // 3. Check real backend availability
+    this.startupDiagnostic.update('BACKEND', 'CHECKING');
+    const status = await firstValueFrom(this.backendHealth.checkCurrent());
+    this.apiEndpoint.set(`${status.apiBaseUrl}/setup/status`);
+    this.lastLatencyMs.set(status.latencyMs ?? null);
+
+    if (status.state === 'FAILED') {
+      this.startupDiagnostic.update('BACKEND', 'FAILED', 'splash.backend_unreachable', status.message);
+      return;
+    }
+    this.startupDiagnostic.update('BACKEND', 'OK');
+
+    // 4. Verify enterprise setup configuration
+    this.startupDiagnostic.update('CONFIG', 'CHECKING');
+    if (status.setupRequired === undefined && status.completed === undefined) {
+      this.startupDiagnostic.update('CONFIG', 'FAILED', 'splash.backend_failed', 'Missing setup state');
+      return;
+    }
+    this.startupDiagnostic.update('CONFIG', 'OK');
+    this.markBackendReady(true);
   }
 
   private startElectronStartup(): void {
@@ -81,13 +144,12 @@ export class AppComponent implements OnInit {
     this.startupDiagnostic.update('INIT', 'OK');
     this.startupDiagnostic.update('JRE', 'CHECKING');
 
-    // Step 1: query current state from main process (catches missed IPC)
     if (api?.getStartupState) {
       void api.getStartupState().then((state: { phase: string; backendReady: boolean }) => {
         if (state.phase === 'BACKEND_READY' || state.backendReady) {
           this.startupDiagnostic.update('JRE', 'OK');
           this.startupDiagnostic.update('BACKEND', 'OK');
-          this.startupDiagnostic.update('DATABASE', 'CHECKING');
+          this.startupDiagnostic.update('DATABASE', 'OK');
           this.backendHealth.updatePhase('BACKEND_READY');
           this.markBackendReady(true);
         } else if (state.phase === 'BACKEND_FAILED') {
@@ -101,7 +163,6 @@ export class AppComponent implements OnInit {
       });
     }
 
-    // Step 2: listen for phase broadcasts from main process (single source of truth)
     if (api?.onStartupPhase) {
       api.onStartupPhase((phase: string) => {
         this.ngZone.run(() => {
@@ -111,7 +172,7 @@ export class AppComponent implements OnInit {
             this.startupDiagnostic.update('BACKEND', 'CHECKING');
           } else if (phase === 'BACKEND_READY') {
             this.startupDiagnostic.update('BACKEND', 'OK');
-            this.startupDiagnostic.update('DATABASE', 'CHECKING');
+            this.startupDiagnostic.update('DATABASE', 'OK');
             this.markBackendReady(true);
           } else if (phase === 'BACKEND_FAILED') {
             this.startupDiagnostic.update('BACKEND', 'FAILED', 'splash.backend_failed');
@@ -122,23 +183,6 @@ export class AppComponent implements OnInit {
         });
       });
     }
-  }
-
-  private startBrowserStartup(): void {
-    this.backendHealth.checkCurrent().subscribe((status) => {
-      if (status.state === 'READY') {
-        // Use markBackendReady to centralize backend-ready behavior (includes location bootstrap)
-        this.markBackendReady(true);
-      }
-    });
-
-    this.router.events.pipe(
-      filter((e: Event): e is NavigationEnd => e instanceof NavigationEnd),
-      takeUntilDestroyed(this.destroyRef)
-    ).subscribe(() => {
-      this.startupDiagnostic.complete();
-      this.showSplashScreen.set(false);
-    });
   }
 
   private listenForAppClosing(): void {
@@ -157,13 +201,13 @@ export class AppComponent implements OnInit {
     this.autoRetryCount++;
     const api = (window as any).electronAPI;
     this.splashClosing = false;
-    this.backendHealth.updatePhase('STARTING_BACKEND');
-    const msg = this.autoRetryCount <= this.MAX_AUTO_RETRIES
-      ? 'splash.backend_retrying'
-      : 'splash.backend_failed';
-    this.startupDiagnostic.update('BACKEND', 'CHECKING', msg);
 
     if (api?.restartBackend) {
+      this.backendHealth.updatePhase('STARTING_BACKEND');
+      const msg = this.autoRetryCount <= this.MAX_AUTO_RETRIES
+        ? 'splash.backend_retrying'
+        : 'splash.backend_failed';
+      this.startupDiagnostic.update('BACKEND', 'CHECKING', msg);
       void api.restartBackend().then((result: { ok: boolean }) => {
         if (!result?.ok) {
           this.startupDiagnostic.update('BACKEND', 'FAILED', 'splash.backend_failed');
@@ -174,13 +218,7 @@ export class AppComponent implements OnInit {
       return;
     }
 
-    this.backendHealth.checkCurrent().subscribe((status) => {
-      if (status.state === 'READY') {
-        this.markBackendReady();
-      } else {
-        this.startupDiagnostic.update('BACKEND', 'FAILED', 'splash.backend_unreachable');
-      }
-    });
+    void this.runBrowserStartup();
   }
 
   quitApp(): void {
@@ -194,13 +232,8 @@ export class AppComponent implements OnInit {
 
   private markBackendReady(force = false): void {
     if (!force && !this.backendHealth.isConnected()) return;
-    this.startupDiagnostic.update('BACKEND', 'OK');
-    this.startupDiagnostic.update('DATABASE', 'OK');
 
-    // Ensure default location is requested from backend and active locations are loaded
-    // so pages and services relying on them can make decisions (auto-selection, hints) deterministically.
     try {
-      // Only attempt bootstrap when HttpClient is present in the injector (avoids unit-test provider errors)
       const httpClient = this.injector.get(HttpClient, null as HttpClient | null);
       if (httpClient) {
         const defaultLocService = this.injector.get(DefaultLocationService, null as DefaultLocationService | null);
@@ -209,12 +242,10 @@ export class AppComponent implements OnInit {
         if (locStore) { locStore.loadActive(); }
       }
     } catch (e) {
-      // Non-fatal: log and continue; pages will still attempt to load on demand
-      // eslint-disable-next-line no-console
       console.warn('Location bootstrap failed during startup', e);
     }
 
-    setTimeout(() => this.closeSplash(), 400);
+    setTimeout(() => this.closeSplash(), 260);
   }
 
   private closeSplash(): void {

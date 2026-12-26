@@ -17,7 +17,10 @@ export const setupEntryGuard: CanActivateFn = () => {
   const setup = inject(SetupRepository);
 
   if (config.hasConfig()) {
-    return true;
+    return setup.status().pipe(
+      map((status) => (status.completed && !status.setupRequired) ? router.createUrlTree(['/login']) : true),
+      catchError(() => of(router.createUrlTree(['/login']))),
+    );
   }
 
   return setup.status().pipe(

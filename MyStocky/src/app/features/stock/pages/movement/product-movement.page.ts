@@ -8,6 +8,8 @@ import { MovementContext, ProductMovementsViewComponent } from '../../components
 import { PageHeaderComponent } from '../../../../shared/ui/page-header.component';
 import { ErrorStateComponent } from '../../../../shared/ui/error-state.component';
 import { SkeletonListComponent } from '../../../../shared/ui/skeleton-list.component';
+import { SmpButtonComponent } from '../../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../../shared/ui/smp-icon.component';
 
 @Component({
   selector: 'app-product-movement-page',
@@ -16,25 +18,31 @@ import { SkeletonListComponent } from '../../../../shared/ui/skeleton-list.compo
   imports: [
     CommonModule, RouterLink, TranslatePipe,
     ProductMovementsViewComponent, PageHeaderComponent,
-    ErrorStateComponent, SkeletonListComponent],
+    ErrorStateComponent, SkeletonListComponent, SmpButtonComponent, SmpIconComponent],
   template: `
     <app-page-header
       [eyebrow]="'stock.movement.eyebrow' | translate"
       [title]="titleLabel()"
       [description]="'stock.movement.description' | translate"
     >
-      <a class="smp-action-secondary" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
-        {{ 'stock.movement.back_btn' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/audit">
+        <smp-icon name="history" size="xs" />
+        <span>{{ 'stock_audit.title' | translate }}</span>
+      </a>
+      <a smpButton variant="secondary" size="sm" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
+        <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+        <span>{{ 'stock.movement.back_btn' | translate }}</span>
       </a>
     </app-page-header>
 
     <div class="context-banner" *ngIf="contextLabel()">
       <div class="context-chip">
-        <span class="context-dot"></span>
+        <smp-icon name="list-filter" size="xs" />
         <span>{{ contextLabel() }}</span>
       </div>
-      <button type="button" class="smp-action-secondary smp-action-sm" (click)="resetContext()">
-        {{ 'stock.movement.context_reset' | translate }}
+      <button smpButton variant="secondary" size="sm" type="button" (click)="resetContext()">
+        <smp-icon name="x" size="xs" />
+        <span>{{ 'stock.movement.context_reset' | translate }}</span>
       </button>
     </div>
 
@@ -58,13 +66,12 @@ import { SkeletonListComponent } from '../../../../shared/ui/skeleton-list.compo
     </ng-container>
   `,
   styles: [`
-    .product-context { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; padding:var(--smp-space-3) var(--smp-space-5); background:var(--smp-surface); border-radius:12px; border:1px solid var(--smp-border-soft) }
-    .product-context strong { font-size:1.1rem }
-    .stock-badge { font-size:.82rem; color:var(--smp-muted); margin-inline-start:auto }
+    .product-context { display:flex; align-items:center; gap:16px; flex-wrap:wrap; margin-bottom:12px; padding:12px 16px; background:var(--smp-surface); border-radius:var(--smp-radius-md,8px); border:1px solid var(--smp-border) }
+    .product-context strong { font-size:1.02rem; font-weight:750 }
+    .stock-badge { font-size:var(--smp-text-sm); color:var(--smp-muted); margin-inline-start:auto; font-variant-numeric:tabular-nums }
     .timeline-section { margin-top:0 }
-    .context-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; padding:10px 14px; background:var(--smp-surface); border:1px solid var(--smp-border-soft); border-radius:10px }
-    .context-chip { display:flex; align-items:center; gap:8px; font-size:.85rem; font-weight:600 }
-    .context-dot { width:8px; height:8px; border-radius:50%; background:var(--smp-primary) }
+    .context-banner { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:12px; padding:9px 14px; background:var(--smp-surface-soft); border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px) }
+    .context-chip { display:flex; align-items:center; gap:8px; font-size:var(--smp-text-sm); font-weight:600; color:var(--smp-text-secondary) }
   `],
 })
 export class ProductMovementPage implements OnInit {

@@ -52,42 +52,45 @@ export interface SmpFilterOption {
   styles: [`
     .fb-root {
       display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
-      padding: 10px 12px;
+      padding: 10px 14px;
       border: 1px solid var(--smp-border);
       border-radius: var(--smp-radius-md);
-      background: var(--smp-surface);
-      box-shadow: var(--smp-shadow-sm);
+      background: var(--smp-surface-soft);
     }
     .fb-search-wrap { position: relative; flex: 1 1 240px; min-width: 190px; }
     .fb-search-icon { position: absolute; inset-inline-start: 10px; top: 50%; transform: translateY(-50%); color: var(--smp-muted); pointer-events: none; }
     .fb-search {
-      width: 100%; height: 34px;
+      box-sizing: border-box;
+      width: 100%; height: 36px;
       padding-inline-start: 32px; padding-inline-end: 10px;
       border: 1px solid var(--smp-border);
       border-radius: var(--smp-radius-sm);
-      background: var(--smp-surface-soft);
+      background: var(--smp-surface);
       color: var(--smp-text);
-      font: inherit; font-size: .84rem;
-      transition: border-color var(--smp-transition-fast), background var(--smp-transition-fast);
+      font: inherit; font-size: .82rem; font-weight: 500;
+      transition: border-color var(--smp-transition-fast), box-shadow var(--smp-transition-fast);
     }
-    .fb-search:focus { outline: none; background: var(--smp-surface); border-color: var(--smp-primary); box-shadow: 0 0 0 3px color-mix(in srgb, var(--smp-primary) 12%, transparent); }
-    .fb-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .fb-search:focus { outline: none; border-color: var(--smp-primary); box-shadow: 0 0 0 2px var(--smp-primary-soft); }
+    .fb-chips {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 2px;
+      padding: 2px; border-radius: var(--smp-radius-sm);
+      border: 1px solid var(--smp-border); background: var(--smp-surface);
+    }
     .fb-chip {
       display: inline-flex; align-items: center; gap: 5px;
       height: 30px; padding: 0 10px;
-      border: 1px solid var(--smp-border);
-      border-radius: var(--smp-radius-xs);
-      background: var(--smp-surface);
-      color: var(--smp-text-secondary);
-      font: inherit; font-size: .76rem; font-weight: 600;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--smp-muted);
+      font: inherit; font-size: .75rem; font-weight: 600;
       cursor: pointer; white-space: nowrap;
-      transition: all var(--smp-transition-fast);
+      transition: background var(--smp-transition-fast), color var(--smp-transition-fast);
     }
-    .fb-chip:hover:not(.active) { border-color: var(--smp-border-strong); color: var(--smp-text); background: var(--smp-surface-soft); }
-    .fb-chip.active { background: var(--smp-primary); border-color: var(--smp-primary); color: #fff; }
-    .fb-chip b { font-size: .68rem; font-weight: 800; padding: 1px 5px; border-radius: 999px; background: var(--smp-muted-soft); color: var(--smp-text-secondary); font-variant-numeric: tabular-nums; }
-    .fb-chip.active b { background: rgba(255,255,255,.22); color: #fff; }
-    .fb-end { display: flex; align-items: center; gap: 6px; margin-inline-start: auto; }
+    .fb-chip:hover:not(.active) { color: var(--smp-text); background: var(--smp-surface-soft); }
+    .fb-chip.active { background: var(--smp-primary); color: #fff; }
+    .fb-chip b { font-size: .7rem; font-weight: 600; opacity: .78; font-variant-numeric: tabular-nums; }
+    .fb-end { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-inline-start: auto; }
     .fb-end:empty { display: none; }
   `],
 })

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal, effect } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule, NgForm, NgModel } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslateService, TranslatePipe } from '@ngx-translate/core';
 import { catchError, finalize, of } from 'rxjs';
 import { SetupRepository } from '../../../core/repositories/setup.repository';
@@ -12,6 +12,8 @@ import { TranslationService } from '../../../core/services/translation.service';
 import { fadeSlideRight, fadeSlideUp, expandCollapse } from '../../../shared/animations/dashboard.animations';
 import { currencyForCountry, getCurrency, vatForCountry } from '../../../core/config/geo-currency.registry';
 import { flagForCountry } from '../../../core/config/country-flags';
+import { APP_VERSION } from '../../../core/config/version';
+import { EntryControlsComponent } from '../../../shared/ui/entry-controls.component';
 import { SmpFieldComponent } from '../../../shared/ui/smp-field.component';
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -38,13 +40,22 @@ interface SetupDraft {
   selector: 'app-setup-wizard',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslatePipe, SmpFieldComponent],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, EntryControlsComponent, SmpFieldComponent],
   animations: [fadeSlideUp, fadeSlideRight, expandCollapse],
   template: `
     <div class="setup-screen">
+      <header class="entry-topbar">
+        <a class="brand-link" routerLink="/welcome">
+          <img src="assets/icone_512.webp" alt="SMP Lite" class="brand-mark" />
+          <span class="brand-name">SMP Lite</span>
+        </a>
+        <div class="topbar-end">
+          <app-entry-controls />
+        </div>
+      </header>
       <div class="setup-page">
         <section class="hero">
-          <span class="smp-pill">{{ 'setup_wizard.page_pill' | translate }}</span>
+          <p class="hero-kicker">{{ 'setup_wizard.page_pill' | translate }}</p>
           <h1>{{ stepTitle() }}</h1>
           <p>{{ stepDesc() }}</p>
           <div class="step-indicator">
@@ -305,12 +316,18 @@ interface SetupDraft {
   `,
   styles: [
     `
-      .setup-screen { height:100dvh; overflow-y:auto; overflow-x:hidden; background:var(--smp-bg); }
-      .setup-page { min-height:100%; display:grid; grid-template-columns:.82fr 1.18fr; gap:28px; padding:42px; align-items:start; background:radial-gradient(circle at top right, rgba(29,78,216,.16), transparent 36%), var(--smp-bg); }
-      .hero { position:sticky; top:32px; display:grid; gap:18px; }
-      .hero h1 { margin:0; font-size:clamp(2rem,4vw,3.2rem); line-height:.92; letter-spacing:-.075em; }
-      .hero p { color:var(--smp-muted); font-size:1.05rem; max-width:560px; line-height:1.55; }
-      .step-indicator { display:flex; flex-direction:column; gap:8px; padding:16px 0; }
+      .setup-screen { min-height:100dvh; display:grid; grid-template-rows:auto 1fr; overflow-y:auto; overflow-x:hidden; background:var(--smp-bg); color:var(--smp-text); font-family:var(--smp-font-family); }
+      .entry-topbar { height:64px; padding:0 clamp(20px,4vw,48px); display:flex; align-items:center; justify-content:space-between; gap:24px; border-bottom:1px solid var(--smp-border); background:var(--smp-surface); position:sticky; top:0; z-index:10; }
+      .brand-link { display:inline-flex; align-items:center; gap:10px; text-decoration:none; color:var(--smp-text); white-space:nowrap; flex-shrink:0; }
+      .brand-mark { width:30px; height:30px; object-fit:contain; }
+      .brand-name { font-size:1rem; font-weight:700; letter-spacing:-.02em; }
+      .topbar-end { display:flex; align-items:center; gap:12px; flex-shrink:0; }
+      .setup-page { width:min(1160px,100%); margin:0 auto; display:grid; grid-template-columns:.82fr 1.18fr; gap:clamp(28px,4vw,56px); padding:clamp(24px,4vw,44px) clamp(20px,4vw,48px); align-items:start; }
+      .hero { position:sticky; top:96px; display:grid; gap:16px; }
+      .hero-kicker { margin:0; font-size:.82rem; font-weight:600; color:var(--smp-primary); }
+      .hero h1 { margin:0; font-size:clamp(1.85rem,3.2vw,2.6rem); font-weight:700; line-height:1.12; letter-spacing:-.03em; text-wrap:balance; }
+      .hero p { margin:0; color:var(--smp-text-secondary); font-size:.96rem; max-width:48ch; line-height:1.6; }
+      .step-indicator { display:flex; flex-direction:column; gap:10px; padding:12px 0; font-variant-numeric:tabular-nums; }
       .step-dots { display:flex; align-items:center; gap:0; }
       .step-dot { width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:.75rem; font-weight:800; border:2px solid var(--smp-border); color:var(--smp-muted); background:var(--smp-surface); transition:all .2s; }
       .step-dot.current { border-color:var(--smp-primary); color:#fff; background:var(--smp-primary); box-shadow:0 0 0 4px var(--smp-primary-soft); }
@@ -387,6 +404,7 @@ interface SetupDraft {
   ],
 })
 export class SetupWizardPage implements OnInit {
+  readonly version = APP_VERSION;
   readonly flagForCountry = flagForCountry;
   readonly trackByIndex = (i: number) => i;
   private readonly configService = inject(LocalConfigService);

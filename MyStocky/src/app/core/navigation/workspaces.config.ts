@@ -18,6 +18,7 @@ export interface WorkspaceNavItem {
   exact?: boolean;
   matchPrefixes?: string[];
   requiredModule?: string;
+  groupKey?: string;
 }
 
 export interface WorkspaceDefinition {
@@ -192,6 +193,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         icon: 'DB',
         roles: ['ADMIN', 'AGENT'],
         exact: true,
+        groupKey: 'workspaces.stock.groups.pilotage',
       },
       {
         id: 'stock-catalog',
@@ -199,14 +201,8 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         route: '/app/products',
         icon: 'PR',
         roles: ['ADMIN', 'AGENT'],
-        exact: true,
-      },
-      {
-        id: 'stock-products',
-        labelKey: 'workspaces.stock.nav.products',
-        route: '/app/products/create',
-        icon: 'PLUS',
-        roles: ['ADMIN'],
+        exact: false,
+        groupKey: 'workspaces.stock.groups.catalog',
       },
       {
         id: 'stock-categories',
@@ -214,6 +210,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         route: '/app/products/categories',
         icon: 'CAT',
         roles: ['ADMIN'],
+        groupKey: 'workspaces.stock.groups.catalog',
       },
       {
         id: 'stock-universal',
@@ -223,6 +220,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         roles: ['ADMIN', 'AGENT'],
         matchPrefixes: ['/app/products/universal'],
         requiredModule: 'UNIVERSAL_CATALOG',
+        groupKey: 'workspaces.stock.groups.catalog',
       },
       {
         id: 'stock-brands',
@@ -232,6 +230,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         roles: ['ADMIN', 'AGENT'],
         matchPrefixes: ['/app/products/brands'],
         requiredModule: 'BRANDS_AND_REFERENCES',
+        groupKey: 'workspaces.stock.groups.catalog',
       },
       {
         id: 'stock-composition',
@@ -241,6 +240,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         roles: ['ADMIN', 'AGENT'],
         matchPrefixes: ['/app/products/composition'],
         requiredModule: 'UNIT_COMPOSITION',
+        groupKey: 'workspaces.stock.groups.catalog',
       },
       {
         id: 'stock-locations',
@@ -249,6 +249,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         icon: 'LOC',
         roles: ['ADMIN', 'AGENT'],
         matchPrefixes: ['/app/stock/organization', '/app/stock/locations'],
+        groupKey: 'workspaces.stock.groups.operations',
       },
       {
         id: 'stock-movements',
@@ -257,6 +258,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         icon: 'TR',
         roles: ['ADMIN'],
         matchPrefixes: ['/app/stock/entry', '/app/stock/exit', '/app/stock/transfers', '/app/stock/reservations', '/app/stock/returns', '/app/stock/movements'],
+        groupKey: 'workspaces.stock.groups.operations',
       },
       {
         id: 'stock-exit-agent',
@@ -264,6 +266,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         route: '/app/stock/exit',
         icon: 'OUT',
         roles: ['AGENT'],
+        groupKey: 'workspaces.stock.groups.operations',
       },
       {
         id: 'stock-inventory',
@@ -272,6 +275,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         icon: 'IS',
         roles: ['ADMIN', 'AGENT'],
         matchPrefixes: ['/app/stock/inventory', '/app/stock/counts'],
+        groupKey: 'workspaces.stock.groups.operations',
       },
     ],
   },
@@ -366,10 +370,10 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         roles: ['ADMIN'],
       },
       {
-        id: 'dx-database',
-        labelKey: 'workspaces.dataExchange.nav.database',
-        route: '/app/data-exchange/database',
-        icon: 'SYS',
+        id: 'dx-history',
+        labelKey: 'workspaces.dataExchange.nav.history',
+        route: '/app/data-exchange/history',
+        icon: 'AUDIT',
         roles: ['ADMIN'],
       },
       {
@@ -378,6 +382,7 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         route: '/app/data-exchange/backups',
         icon: 'BACKUP',
         roles: ['ADMIN'],
+        matchPrefixes: ['/app/data-exchange/backups', '/app/data-exchange/database', '/app/admin/backup'],
       },
     ],
   },

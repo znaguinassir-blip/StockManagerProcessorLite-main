@@ -8,6 +8,9 @@ import { ADMIN_ROUTES } from '../../features/admin/admin.routes';
 @Component({ standalone: true, template: '' })
 class DashboardStubComponent {}
 
+@Component({ standalone: true, template: '' })
+class BackupsStubComponent {}
+
 describe('retired admin page navigation', () => {
   it('keeps Backup and Explain out of the user navigation', () => {
     const childRoutes = ADMIN_NAV.flatMap((item) => item.children ?? []).map((item) => item.route);
@@ -16,21 +19,24 @@ describe('retired admin page navigation', () => {
     expect(childRoutes).not.toContain('/app/admin/explain');
   });
 
-  it('redirects old Backup and Explain URLs to the dashboard', () => {
-    for (const path of ['backup', 'explain']) {
-      const route = ADMIN_ROUTES.find((candidate) => candidate.path === path);
-      expect(route?.redirectTo).toBe('/app/dashboard');
-      expect(route?.loadComponent).toBeUndefined();
-    }
+  it('redirects old Backup URL to Sauvegarde & restauration and Explain URL to the dashboard', () => {
+    const backupRoute = ADMIN_ROUTES.find((candidate) => candidate.path === 'backup');
+    expect(backupRoute?.redirectTo).toBe('/app/data-exchange/backups');
+    expect(backupRoute?.loadComponent).toBeUndefined();
+
+    const explainRoute = ADMIN_ROUTES.find((candidate) => candidate.path === 'explain');
+    expect(explainRoute?.redirectTo).toBe('/app/dashboard');
+    expect(explainRoute?.loadComponent).toBeUndefined();
   });
 
-  it('resolves both old URLs through the router to the dashboard', async () => {
+  it('resolves both old URLs through the router to their canonical targets', async () => {
     const routes: Routes = [
       {
         path: 'app',
         children: [
           { path: 'admin', children: ADMIN_ROUTES },
           { path: 'dashboard', component: DashboardStubComponent },
+          { path: 'data-exchange/backups', component: BackupsStubComponent },
         ],
       },
     ];
@@ -38,7 +44,7 @@ describe('retired admin page navigation', () => {
     const router = TestBed.inject(Router);
 
     await router.navigateByUrl('/app/admin/backup');
-    expect(router.url).toBe('/app/dashboard');
+    expect(router.url).toBe('/app/data-exchange/backups');
     await router.navigateByUrl('/app/admin/explain');
     expect(router.url).toBe('/app/dashboard');
 

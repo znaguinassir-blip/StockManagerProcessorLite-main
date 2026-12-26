@@ -124,8 +124,8 @@ const STEP_LABELS = [
       [title]="'products.create.title' | translate"
       [description]="'products.create.description' | translate"
     >
-      <a class="smp-action-secondary" routerLink="/app/products">{{ 'products.create.back_btn' | translate }}</a>
-      <a class="smp-action-secondary" routerLink="/app/products/categories">{{ 'products.create.categories_btn' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products">{{ 'products.create.back_btn' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products/categories">{{ 'products.create.categories_btn' | translate }}</a>
     </app-page-header>
 
     <!-- Stepper Progress Bar -->
@@ -586,7 +586,7 @@ const STEP_LABELS = [
 
       <!-- Navigation -->
       <nav class="step-nav">
-        <a class="smp-action-secondary cancel-btn" routerLink="/app/products">{{ 'products.create.cancel_btn' | translate }}</a>
+        <a smpButton variant="secondary" routerLink="/app/products">{{ 'products.create.cancel_btn' | translate }}</a>
         <div class="nav-right">
           <button smpButton variant="secondary" type="button" *ngIf="currentStep() > 1" [disabled]="!!stockInitializationFailure()" (click)="prevStep()">← {{ 'products.create.prev_btn' | translate }}</button>
           <button smpButton variant="primary" type="submit" *ngIf="currentStep() < 4" [disabled]="!!stockInitializationFailure()">{{ 'products.create.next_btn' | translate }} →</button>
@@ -636,18 +636,18 @@ const STEP_LABELS = [
       .basis-badge { flex: 0 0 auto; padding: 4px 9px; border-radius: 999px; background: var(--smp-primary-soft); color: var(--smp-primary); font-size: .72rem; font-weight: 800; }
       .currency-hint { color: var(--smp-muted); font-size: .78rem; font-weight: 700; }
       .fiscal-entry-section { grid-column: 1 / -1; }
-      .pricing-summary { display: grid; gap: 8px; grid-column: 1 / -1; padding: 16px; border-inline-start: 3px solid var(--smp-primary); border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft); }
-      .pricing-summary .summary-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px; border-top: 1px solid var(--smp-border); }
+      .pricing-summary { display: grid; gap: 8px; grid-column: 1 / -1; padding: 14px 16px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md); background: var(--smp-surface-soft); }
+      .pricing-summary .summary-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-top: 8px; border-top: 1px solid var(--smp-border-soft); }
       .pricing-summary .summary-row span { color: var(--smp-muted); font-size: .82rem; }
       .pricing-summary .summary-row strong { color: var(--smp-text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; text-align: end; }
-      .smp-label { display: block; color: var(--smp-muted); font-weight: 850; font-size: .82rem; margin-bottom: 4px; }
+      .smp-label { display: block; color: var(--smp-muted); font-weight: 600; font-size: .78rem; margin-bottom: 4px; }
       .smp-select {
-        width: 100%; padding: 10px 14px; border: 1px solid var(--smp-border);
-        border-radius: var(--smp-radius-lg); background: var(--smp-surface);
-        color: var(--smp-text); font-size: .88rem; font-weight: 500;
-        cursor: pointer; transition: border-color .2s;
+        width: 100%; min-height: 36px; padding: 7px 10px; border: 1px solid var(--smp-border);
+        border-radius: var(--smp-radius-sm); background: var(--smp-surface);
+        color: var(--smp-text); font-size: .84rem; font-weight: 500;
+        cursor: pointer; transition: border-color 140ms ease;
       }
-      .smp-select:focus { outline: none; border-color: var(--smp-primary); box-shadow: 0 0 0 3px var(--smp-primary-soft); }
+      .smp-select:focus { outline: none; border-color: var(--smp-primary); box-shadow: 0 0 0 2px var(--smp-primary-soft); }
       .switch { display: flex; align-items: center; gap: 9px; color: var(--smp-text); }
       .preview { padding: 14px; border: 1px solid var(--smp-border); border-radius: 16px; background: var(--smp-success-soft); display: flex; justify-content: space-between; gap: var(--smp-space-3); align-items: center; }
       .pricing-layout > .preview { grid-column: 1/-1; }

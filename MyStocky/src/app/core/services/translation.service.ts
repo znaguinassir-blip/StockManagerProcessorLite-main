@@ -26,6 +26,17 @@ export class TranslationService {
     });
   }
 
+  ensureLoaded(): Promise<boolean> {
+    const savedLang = this.readSavedLanguage();
+    this.applyDirection(savedLang);
+    return new Promise((resolve) => {
+      this.translate.use(savedLang).subscribe({
+        next: (bundle) => resolve(Boolean(bundle && Object.keys(bundle).length > 0)),
+        error: () => resolve(false),
+      });
+    });
+  }
+
   setLanguage(lang: string): void {
     if (this.supportedLanguages.includes(lang as SupportedLanguage)) {
       this.translate.use(lang).subscribe({
@@ -41,7 +52,7 @@ export class TranslationService {
   }
 
   getCurrentLanguage(): SupportedLanguage {
-    return (this.translate.currentLang as SupportedLanguage) || 'fr';
+    return (this.translate.currentLang as SupportedLanguage) || this.readSavedLanguage();
   }
 
   instant(key: string, interpolateParams?: Object): string {

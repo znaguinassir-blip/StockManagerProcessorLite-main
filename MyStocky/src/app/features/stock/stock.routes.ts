@@ -95,6 +95,21 @@ export const STOCK_ROUTES: Routes = [
           .then(m => m.InventorySessionListPage),
       },
       {
+        path: 'dashboard',
+        loadComponent: () => import('./inventory/pages/inventory-dashboard/inventory-dashboard.page')
+          .then(m => m.InventoryDashboardPage),
+      },
+      {
+        path: 'history',
+        loadComponent: () => import('./inventory/pages/inventory-history/inventory-history.page')
+          .then(m => m.InventoryHistoryPage),
+      },
+      {
+        path: 'documents',
+        loadComponent: () => import('./inventory/pages/inventory-documents/inventory-documents.page')
+          .then(m => m.InventoryDocumentsPage),
+      },
+      {
         path: 'new',
         canActivate: [roleGuard(['ADMIN'])],
         loadComponent: () => import('./inventory/pages/inventory-session-create/inventory-session-create.page')
@@ -112,10 +127,20 @@ export const STOCK_ROUTES: Routes = [
           .then(m => m.InventorySessionCountPage),
       },
       {
+        path: ':id/variances',
+        loadComponent: () => import('./inventory/pages/inventory-session-variances/inventory-session-variances.page')
+          .then(m => m.InventorySessionVariancesPage),
+      },
+      {
         path: ':id/review',
         canActivate: [roleGuard(['ADMIN'])],
         loadComponent: () => import('./inventory/pages/inventory-session-review/inventory-session-review.page')
           .then(m => m.InventorySessionReviewPage),
+      },
+      {
+        path: ':id/documents',
+        loadComponent: () => import('./inventory/pages/inventory-documents/inventory-documents.page')
+          .then(m => m.InventoryDocumentsPage),
       },
     ],
   },

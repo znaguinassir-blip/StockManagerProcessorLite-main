@@ -11,11 +11,13 @@ import { ErrorStateComponent } from '@shared/ui/error-state.component';
 import { ToastService } from '@core/services/toast.service';
 import { ConfirmModalComponent } from '@shared/ui/confirm-modal.component';
 import { SmpButtonComponent } from '@shared/ui/smp-button.component';
+import { SmpIconComponent } from '@shared/ui/smp-icon.component';
 import { InventorySessionStore } from '../../stores/inventory-session.store';
 import { RecordCountRequest } from '../../models/inventory-session.model';
 import { InventoryLineTableComponent } from '../../components/inventory-line-table/inventory-line-table.component';
-import { InventoryDifferenceChipComponent } from '../../components/inventory-difference-chip/inventory-difference-chip.component';
 import { LocationSelectorComponent } from '../../../../../shared/business-selectors/location-selector/location-selector.component';
+
+type CountLineFilter = 'all' | 'uncounted' | 'counted' | 'variance';
 
 @Component({
   selector: 'app-inventory-session-count',
@@ -24,8 +26,9 @@ import { LocationSelectorComponent } from '../../../../../shared/business-select
   imports: [
     CommonModule, FormsModule, RouterLink, TranslatePipe,
     PageHeaderComponent, SkeletonListComponent, ErrorStateComponent,
-    InventoryLineTableComponent, InventoryDifferenceChipComponent,
-    ConfirmModalComponent, LocationSelectorComponent, SmpButtonComponent],
+    InventoryLineTableComponent, ConfirmModalComponent, LocationSelectorComponent,
+    SmpButtonComponent, SmpIconComponent,
+  ],
   template: `
     @if (store.loading()) {
       <app-skeleton-list variant="table-row" [rows]="10" />
@@ -40,30 +43,51 @@ import { LocationSelectorComponent } from '../../../../../shared/business-select
       <app-page-header
         [title]="('inventory.session.count.title' | translate: { num: session()!.sessionNumber })"
         [description]="'inventory.session.count.desc' | translate"
-      />
+      >
+        <a smpButton variant="secondary" [routerLink]="['/app/stock/inventory', sessionId()]">
+          <smp-icon name="arrow-left" size="sm" [rtlFlip]="true" />
+          {{ 'common.back' | translate }}
+        </a>
+        @if (allCounted()) {
+          <button
+            smpButton
+            variant="primary"
+            type="button"
+            [loading]="store.saving()"
+            [disabled]="store.saving()"
+            (click)="onSubmit()"
+          >
+            <smp-icon name="check" size="sm" />
+            {{ 'inventory.session.count.submit_btn' | translate }}
+          </button>
+        }
+      </app-page-header>
 
-      <!-- Location Selector -->
-      <div class="location-filter-section">
-        <label class="smp-label font-bold">{{ 'inventory.session.count.location_label' | translate }}</label>
-        <app-location-selector
-          [selectedCode]="selectedLocationCode()"
-          [selectedLabel]="selectedLocationLabel()"
-          [ariaLabel]="'inventory.session.count.location_label' | translate"
-          [placeholder]="'inventory.session.count.location_ph' | translate"
-          (locationSelected)="onLocationSelected($event)"
-        />
+      <div class="rule-banner" role="note">
+        <smp-icon name="info" size="sm" />
+        <span>{{ 'inventory.session.rule_no_direct_stock' | translate }}</span>
       </div>
 
-      <!-- Orphan lines warning -->
-      <div class="orphan-warning" *ngIf="orphanLineCount() > 0">
-        <svg class="orphan-icon" aria-hidden="true" viewBox="0 0 20 20" fill="none">
-          <path d="M10 2.5 18 17H2L10 2.5Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
-          <path d="M10 7v4.5M10 14.5v.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
-        </svg>
-        <span>{{ 'inventory.session.count.orphan_warning' | translate: { count: orphanLineCount() } }}</span>
-      </div>
+      @if (orphanLineCount() > 0) {
+        <div class="orphan-warning" role="alert">
+          <smp-icon name="alert-triangle" size="sm" />
+          <span>{{ 'inventory.session.count.orphan_warning' | translate: { count: orphanLineCount() } }}</span>
+        </div>
+      }
 
-      <!-- Global progress bar -->
+      <section class="location-bar">
+        <label class="location-label">{{ 'inventory.session.count.location_label' | translate }}</label>
+        <div class="location-control">
+          <app-location-selector
+            [selectedCode]="selectedLocationCode()"
+            [selectedLabel]="selectedLocationLabel()"
+            [ariaLabel]="'inventory.session.count.location_label' | translate"
+            [placeholder]="'inventory.session.count.location_ph' | translate"
+            (locationSelected)="onLocationSelected($event)"
+          />
+        </div>
+      </section>
+
       <section class="progress-summary" [attr.aria-label]="'inventory.session.count.global_progress' | translate">
         <div class="progress-card">
           <div class="progress-heading">
@@ -71,63 +95,101 @@ import { LocationSelectorComponent } from '../../../../../shared/business-select
             <strong class="progress-value">{{ globalCountedCount() }} / {{ session()!.lines.length }}</strong>
             <span class="progress-percent">{{ globalProgressPercent() }}%</span>
           </div>
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-            [attr.aria-labelledby]="'global-progress-label'" [attr.aria-valuenow]="globalProgressPercent()"
-            [attr.aria-valuetext]="('inventory.session.count.counted_lines' | translate: { counted: globalCountedCount(), total: session()!.lines.length })">
+          <div
+            class="progress-track"
+            role="progressbar"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            [attr.aria-labelledby]="'global-progress-label'"
+            [attr.aria-valuenow]="globalProgressPercent()"
+            [attr.aria-valuetext]="('inventory.session.count.counted_lines' | translate: { counted: globalCountedCount(), total: session()!.lines.length })"
+          >
             <span class="progress-fill" [style.width.%]="globalProgressPercent()"></span>
           </div>
         </div>
-        <div class="progress-card" *ngIf="selectedLocationCode()">
-          <div class="progress-heading">
-            <span id="location-progress-label" class="progress-label">{{ selectedLocationLabel() ?? selectedLocationCode() }}</span>
-            <strong class="progress-value">{{ locationCountedCount() }} / {{ locationTotalCount() }}</strong>
-            <span class="progress-percent">{{ locationProgressPercent() }}%</span>
+
+        @if (selectedLocationCode()) {
+          <div class="progress-card">
+            <div class="progress-heading">
+              <span id="location-progress-label" class="progress-label">{{ selectedLocationLabel() ?? selectedLocationCode() }}</span>
+              <strong class="progress-value">{{ locationCountedCount() }} / {{ locationTotalCount() }}</strong>
+              <span class="progress-percent">{{ locationProgressPercent() }}%</span>
+            </div>
+            <div
+              class="progress-track"
+              role="progressbar"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              [attr.aria-labelledby]="'location-progress-label'"
+              [attr.aria-valuenow]="locationProgressPercent()"
+              [attr.aria-valuetext]="('inventory.session.count.counted_lines' | translate: { counted: locationCountedCount(), total: locationTotalCount() })"
+            >
+              <span class="progress-fill" [style.width.%]="locationProgressPercent()"></span>
+            </div>
           </div>
-          <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100"
-            [attr.aria-labelledby]="'location-progress-label'" [attr.aria-valuenow]="locationProgressPercent()"
-            [attr.aria-valuetext]="('inventory.session.count.counted_lines' | translate: { counted: locationCountedCount(), total: locationTotalCount() })">
-            <span class="progress-fill" [style.width.%]="locationProgressPercent()"></span>
-          </div>
-        </div>
+        }
       </section>
 
       @if (!selectedLocationCode()) {
-        <!-- Empty state: no location selected -->
         <div class="location-empty-state">
+          <smp-icon name="map-pin" size="xl" />
           <h3>{{ 'inventory.session.count.select_location_title' | translate }}</h3>
           <p class="empty-text">{{ 'inventory.session.count.select_location_hint' | translate }}</p>
         </div>
       } @else {
-        <!-- Toolbar: search within selected location -->
         <div class="count-toolbar">
-          <input
-            class="smp-input search-input"
-            type="text"
-            name="searchInventory"
-            [(ngModel)]="searchTerm"
-            [attr.aria-label]="'inventory.session.count.search_label' | translate"
-            [placeholder]="'inventory.session.count.search_ph' | translate"
+          <div class="search-box">
+            <smp-icon class="search-icon" name="search" size="sm" />
+            <input
+              class="search-input"
+              type="text"
+              name="searchInventory"
+              [ngModel]="searchTerm()"
+              (ngModelChange)="searchTerm.set($event)"
+              [attr.aria-label]="'inventory.session.count.search_label' | translate"
+              [placeholder]="'inventory.session.count.search_ph' | translate"
+            />
+            @if (searchTerm()) {
+              <button
+                type="button"
+                class="search-clear"
+                [attr.aria-label]="'common.reset' | translate"
+                [title]="'common.reset' | translate"
+                (click)="searchTerm.set('')"
+              >
+                <smp-icon name="x" size="xs" />
+              </button>
+            }
+          </div>
+
+          <div class="filter-group" role="group">
+            @for (f of lineFilters; track f.id) {
+              <button
+                type="button"
+                class="seg-btn"
+                [class.active]="lineFilter() === f.id"
+                [attr.aria-pressed]="lineFilter() === f.id"
+                (click)="lineFilter.set(f.id)"
+              >
+                {{ f.labelKey | translate }}
+              </button>
+            }
+          </div>
+
+          <span class="lines-shown">
+            {{ 'inventory.session.count_filter.lines_shown' | translate:{ shown: filteredLines().length, total: locationTotalCount() } }}
+          </span>
+        </div>
+
+        <section class="table-panel">
+          <app-inventory-line-table
+            [lines]="filteredLines()"
+            [showCountInput]="true"
+            [countValues]="countDrafts()"
+            (countValueChange)="onCountDraftChange($event)"
+            (countChange)="onCountChange($event)"
           />
-        </div>
-
-        <app-inventory-line-table
-          [lines]="filteredLines()"
-          [showCountInput]="true"
-          [countValues]="countDrafts()"
-          (countValueChange)="onCountDraftChange($event)"
-          (countChange)="onCountChange($event)"
-        />
-
-        <div class="count-actions">
-          <a class="smp-action-secondary" [routerLink]="['/app/stock/inventory', sessionId()]">
-            {{ 'common.back' | translate }}
-          </a>
-          @if (allCounted()) {
-            <button smpButton variant="primary" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onSubmit()">
-              {{ 'inventory.session.count.submit_btn' | translate }}
-            </button>
-          }
-        </div>
+        </section>
       }
     }
 
@@ -144,84 +206,250 @@ import { LocationSelectorComponent } from '../../../../../shared/business-select
     />
   `,
   styles: [`
-    .location-filter-section { display:grid; gap:8px; margin-bottom:1rem; padding:14px; border:1px solid var(--smp-border); border-radius:6px; background:var(--smp-surface); }
+    :host { display: block; }
+
+    .rule-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface-soft);
+      color: var(--smp-text-secondary);
+      font-size: 0.83rem;
+    }
+
     .orphan-warning {
       display: flex;
       align-items: center;
       gap: 8px;
-      padding: 10px 12px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border: 1px solid color-mix(in srgb, var(--smp-warning) 40%, var(--smp-border));
+      border-radius: var(--smp-radius-md);
       background: var(--smp-warning-soft);
-      border: 1px solid color-mix(in srgb,var(--smp-warning) 35%,var(--smp-border));
-      border-radius: 6px;
-      font-size: 0.82rem;
-      color: var(--smp-warning);
-      margin-bottom: 1rem;
+      color: var(--smp-warning-deep, var(--smp-warning));
+      font-size: 0.83rem;
     }
-    .orphan-icon { width:18px; height:18px; flex:0 0 18px; }
-    .progress-summary {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+
+    .location-bar {
+      display: flex;
+      align-items: center;
       gap: 12px;
-      margin-bottom: 1rem;
+      flex-wrap: wrap;
+      padding: 12px 14px;
+      margin-bottom: 12px;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
     }
+
+    .location-label {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--smp-text-secondary);
+      white-space: nowrap;
+    }
+
+    .location-control {
+      flex: 1 1 280px;
+      max-width: 460px;
+    }
+
+    .progress-summary {
+      position: sticky;
+      top: 0;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 4px;
+      background: var(--smp-bg, transparent);
+    }
+
     .progress-card {
       display: grid;
-      gap: 10px;
-      padding: 12px 14px;
-      background: var(--smp-surface);
+      gap: 8px;
+      padding: 10px 14px;
       border: 1px solid var(--smp-border);
-      border-radius: 6px;
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
       min-width: 0;
     }
+
     .progress-heading {
       display: flex;
       align-items: baseline;
       gap: 8px;
       flex-wrap: wrap;
     }
+
     .progress-label {
       flex: 1 1 140px;
-      font-size: 0.85rem;
-      font-weight: 700;
+      font-size: 0.8rem;
+      font-weight: 600;
       color: var(--smp-muted);
     }
+
     .progress-value {
-      font-size: 0.95rem;
+      font-size: 0.9rem;
       font-variant-numeric: tabular-nums;
       color: var(--smp-text);
     }
-    .progress-percent { color: var(--smp-primary); font-size: 0.85rem; font-weight: 800; font-variant-numeric: tabular-nums; }
-    .progress-track { height: 8px; overflow: hidden; border-radius: 999px; background: var(--smp-bg-subtle, #e8edf1); }
-    .progress-fill { display: block; height: 100%; border-radius: inherit; background: var(--smp-success); }
-    .location-empty-state {
-      padding: 20px;
-      border: 1px dashed var(--smp-border);
-      border-radius: 6px;
-      background: var(--smp-surface);
+
+    .progress-percent {
+      font-size: 0.82rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--smp-primary);
     }
-    .location-empty-state h3 { margin: 0 0 6px; font-size: 1rem; }
-    .location-empty-state .empty-text { margin: 0; color: var(--smp-muted); }
+
+    .progress-track {
+      height: 6px;
+      overflow: hidden;
+      border-radius: 3px;
+      background: var(--smp-surface-soft);
+    }
+
+    .progress-fill {
+      display: block;
+      height: 100%;
+      border-radius: 3px;
+      background: var(--smp-primary);
+      transition: width 0.16s ease;
+    }
+
+    .location-empty-state {
+      display: grid;
+      justify-items: center;
+      text-align: center;
+      gap: 8px;
+      padding: 40px 20px;
+      border: 1px dashed var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      color: var(--smp-muted);
+    }
+
+    .location-empty-state h3 {
+      margin: 4px 0 0;
+      font-size: 0.98rem;
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+
+    .location-empty-state .empty-text {
+      margin: 0;
+      font-size: 0.85rem;
+    }
+
     .count-toolbar {
       display: flex;
       align-items: center;
-      gap: 1rem;
-      margin-bottom: 1rem;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
     }
+
+    .search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      flex: 1 1 240px;
+      max-width: 340px;
+    }
+
+    .search-icon {
+      position: absolute;
+      inset-inline-start: 10px;
+      color: var(--smp-muted);
+      pointer-events: none;
+    }
+
     .search-input {
-      flex: 1;
-      max-width: 400px;
+      box-sizing: border-box;
+      width: 100%;
+      height: 36px;
+      padding-inline: 34px 34px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-size: 0.86rem;
     }
-    .search-input:focus-visible { outline:3px solid var(--smp-focus-ring,var(--smp-primary)); outline-offset:2px; }
-    .count-actions {
+
+    .search-input:focus {
+      outline: none;
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--smp-primary) 20%, transparent);
+    }
+
+    .search-clear {
+      position: absolute;
+      inset-inline-end: 4px;
+      width: 28px;
+      height: 28px;
+      display: grid;
+      place-items: center;
+      border: none;
+      background: transparent;
+      color: var(--smp-muted);
+      cursor: pointer;
+      border-radius: 4px;
+    }
+
+    .search-clear:hover { color: var(--smp-text); background: var(--smp-surface-soft); }
+
+    .filter-group {
       display: flex;
       flex-wrap: wrap;
-      align-items: center;
-      justify-content: flex-end;
-      gap: 0.5rem;
-      margin-top: 1.5rem;
+      gap: 4px;
     }
-    .count-actions a { margin-inline-end: auto; }
-    @media (max-width: 560px) { .count-actions { justify-content: stretch; } .count-actions > * { flex: 1 1 100%; justify-content: center; } .count-actions a { margin-inline-end: 0; } }
+
+    .seg-btn {
+      box-sizing: border-box;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-muted);
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover { color: var(--smp-text); background: var(--smp-surface-soft); }
+
+    .seg-btn.active {
+      background: var(--smp-primary-soft);
+      border-color: color-mix(in srgb, var(--smp-primary) 45%, var(--smp-border));
+      color: var(--smp-primary);
+      font-weight: 600;
+    }
+
+    .lines-shown {
+      margin-inline-start: auto;
+      font-size: 0.8rem;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .table-panel {
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      overflow: hidden;
+    }
+
+    @media (max-width: 720px) {
+      .search-box { max-width: none; }
+      .lines-shown { margin-inline-start: 0; }
+    }
   `],
 })
 export class InventorySessionCountPage {
@@ -234,62 +462,76 @@ export class InventorySessionCountPage {
 
   readonly error = signal<string | null>(null);
   readonly searchTerm = signal('');
+  readonly lineFilter = signal<CountLineFilter>('all');
   readonly showConfirm = signal(false);
   readonly selectedLocationCode = signal<string | null>(null);
   readonly selectedLocationLabel = signal<string | null>(null);
   readonly countDrafts = signal<Record<string, number | null>>({});
+
+  readonly lineFilters: Array<{ id: CountLineFilter; labelKey: string }> = [
+    { id: 'all', labelKey: 'inventory.session.count_filter.all' },
+    { id: 'uncounted', labelKey: 'inventory.session.count_filter.uncounted' },
+    { id: 'counted', labelKey: 'inventory.session.count_filter.counted' },
+    { id: 'variance', labelKey: 'inventory.session.count_filter.variance' },
+  ];
 
   readonly sessionId = signal<string>('');
   readonly session = computed(() => this.store.selectedSession());
   private readonly pendingCounts = new Map<string, RecordCountRequest>();
   private activeCount: { key: string; request: RecordCountRequest } | null = null;
 
-  /** Lines belonging to the selected location, then filtered by search term */
   readonly filteredLines = computed(() => {
     const lines = this.session()?.lines ?? [];
     const locCode = this.selectedLocationCode();
     if (!locCode) return [];
 
-    // Filter by location first
-    const locationLines = lines.filter(l => l.locationCode === locCode);
+    let locationLines = lines.filter(l => l.locationCode === locCode);
 
-    // Then apply text search
-    const term = this.searchTerm().toLowerCase();
+    const filter = this.lineFilter();
+    if (filter === 'uncounted') {
+      locationLines = locationLines.filter(l => l.countedQuantity === null);
+    } else if (filter === 'counted') {
+      locationLines = locationLines.filter(l => l.countedQuantity !== null);
+    } else if (filter === 'variance') {
+      locationLines = locationLines.filter(l => l.countedQuantity !== null && l.countedQuantity !== l.expectedQuantity);
+    }
+
+    const term = this.searchTerm().trim().toLowerCase();
     if (!term) return locationLines;
     return locationLines.filter(l =>
       (l.label ?? '').toLowerCase().includes(term) ||
-      (l.sku ?? '').toLowerCase().includes(term)
+      (l.sku ?? '').toLowerCase().includes(term),
     );
   });
 
-  /** Lines without a locationCode */
-  readonly orphanLineCount = computed(() => {
-    return (this.session()?.lines ?? []).filter(l => !l.locationCode).length;
-  });
+  readonly orphanLineCount = computed(() =>
+    (this.session()?.lines ?? []).filter(l => !l.locationCode).length,
+  );
 
-  /** Global progress: counted lines across all locations */
-  readonly globalCountedCount = computed(() => {
-    return (this.session()?.lines ?? []).filter(l => l.countedQuantity !== null).length;
-  });
+  readonly globalCountedCount = computed(() =>
+    (this.session()?.lines ?? []).filter(l => l.countedQuantity !== null).length,
+  );
 
-  /** Location progress: total lines for the selected location */
   readonly locationTotalCount = computed(() => {
     const locCode = this.selectedLocationCode();
     if (!locCode) return 0;
     return (this.session()?.lines ?? []).filter(l => l.locationCode === locCode).length;
   });
 
-  /** Location progress: counted lines for the selected location */
   readonly locationCountedCount = computed(() => {
     const locCode = this.selectedLocationCode();
     if (!locCode) return 0;
     return (this.session()?.lines ?? []).filter(l => l.locationCode === locCode && l.countedQuantity !== null).length;
   });
 
-  readonly globalProgressPercent = computed(() => this.toProgressPercent(this.globalCountedCount(), this.session()?.lines.length ?? 0));
-  readonly locationProgressPercent = computed(() => this.toProgressPercent(this.locationCountedCount(), this.locationTotalCount()));
+  readonly globalProgressPercent = computed(() =>
+    this.toProgressPercent(this.globalCountedCount(), this.session()?.lines.length ?? 0),
+  );
 
-  /** All lines globally counted (for submit button) */
+  readonly locationProgressPercent = computed(() =>
+    this.toProgressPercent(this.locationCountedCount(), this.locationTotalCount()),
+  );
+
   readonly allCounted = computed(() => {
     const lines = this.session()?.lines ?? [];
     return lines.length > 0 && lines.every(l => l.countedQuantity !== null);
@@ -314,6 +556,7 @@ export class InventorySessionCountPage {
     this.selectedLocationCode.set(event.code);
     this.selectedLocationLabel.set(event.label);
     this.searchTerm.set('');
+    this.lineFilter.set('all');
   }
 
   onCountChange(event: RecordCountRequest): void {

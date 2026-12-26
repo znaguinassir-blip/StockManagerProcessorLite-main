@@ -10,6 +10,7 @@ import { SkeletonListComponent } from '../../../../shared/ui/skeleton-list.compo
 import { ErrorStateComponent } from '../../../../shared/ui/error-state.component';
 import { EmptyStateComponent } from '../../../../shared/ui/empty-state.component';
 import { SmpButtonComponent } from '../../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../../shared/ui/smp-icon.component';
 import { SmpPaginationComponent } from '../../../../shared/ui/smp-pagination.component';
 import { StockMovementService } from '../../services/stock-movement.service';
 import {
@@ -33,6 +34,7 @@ import {
     ErrorStateComponent,
     EmptyStateComponent,
     SmpButtonComponent,
+    SmpIconComponent,
     SmpPaginationComponent,
   ],
   template: `
@@ -41,21 +43,22 @@ import {
       [title]="'stock_audit.title' | translate"
       [description]="'stock_audit.description' | translate"
     >
-      <a *ngIf="isAdmin()" class="smp-action-success smp-action-sm" routerLink="/app/stock/entry">
-        {{ 'stock_audit.action_entry' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/exit">
+        <smp-icon name="package-minus" size="xs" />
+        <span>{{ 'stock_audit.action_exit' | translate }}</span>
       </a>
-      <a class="smp-action-danger smp-action-sm" routerLink="/app/stock/exit">
-        {{ 'stock_audit.action_exit' | translate }}
-      </a>
-      <a *ngIf="isAdmin()" class="smp-action-warning smp-action-sm" routerLink="/app/stock/adjustment">
-        {{ 'stock_audit.action_adjustment' | translate }}
-      </a>
-      <a class="smp-action-outline smp-action-sm" routerLink="/app/stock/inventory">
-        {{ 'stock_audit.action_inventory' | translate }}
+      <a *ngIf="isAdmin()" smpButton variant="secondary" size="sm" routerLink="/app/stock/adjustment">
+        <smp-icon name="sliders-horizontal" size="xs" />
+        <span>{{ 'stock_audit.action_adjustment' | translate }}</span>
       </a>
       <button smpButton variant="secondary" size="sm" type="button" [loading]="loading()" (click)="loadAudit(page())">
-        {{ 'stock.dashboard.refresh' | translate }}
+        <smp-icon name="refresh-cw" size="xs" />
+        <span>{{ 'stock.dashboard.refresh' | translate }}</span>
       </button>
+      <a *ngIf="isAdmin()" smpButton variant="primary" size="sm" routerLink="/app/stock/entry">
+        <smp-icon name="package-plus" size="xs" />
+        <span>{{ 'stock_audit.action_entry' | translate }}</span>
+      </a>
     </app-page-header>
 
     <!-- KPI summary strip -->
@@ -299,13 +302,14 @@ import {
             <h2>{{ d.productName }}</h2>
             <small>{{ d.sku || '—' }} · {{ d.id }}</small>
           </div>
-          <button smpButton variant="icon" size="sm" type="button" [attr.aria-label]="'common.close' | translate" (click)="selected.set(null)">
-            ×
+          <button smpButton variant="icon" size="sm" type="button" [attr.aria-label]="'common.close' | translate" [title]="'common.close' | translate" (click)="selected.set(null)">
+            <smp-icon name="x" size="sm" />
           </button>
         </div>
 
         <div class="partial-warning" *ngIf="d.isHistoricalPartial">
-          {{ 'stock_audit.partial_explanation' | translate }}
+          <smp-icon name="alert-triangle" size="xs" />
+          <span>{{ 'stock_audit.partial_explanation' | translate }}</span>
         </div>
 
         <dl class="detail-list">
@@ -366,11 +370,13 @@ import {
         </dl>
 
         <div class="detail-actions" *ngIf="d.produitId">
-          <a class="smp-action-secondary smp-action-sm" [routerLink]="['/app/products', d.produitId]">
-            {{ 'stock_audit.open_product' | translate }}
+          <a smpButton variant="secondary" size="sm" [routerLink]="['/app/products', d.produitId]">
+            <smp-icon name="package" size="xs" />
+            <span>{{ 'stock_audit.open_product' | translate }}</span>
           </a>
-          <a class="smp-action-ghost smp-action-sm" [routerLink]="['/app/stock/movements', d.produitId]">
-            {{ 'stock_audit.product_history' | translate }}
+          <a smpButton variant="ghost" size="sm" [routerLink]="['/app/stock/movements', d.produitId]">
+            <smp-icon name="history" size="xs" />
+            <span>{{ 'stock_audit.product_history' | translate }}</span>
           </a>
         </div>
       </aside>
@@ -378,63 +384,61 @@ import {
   `,
   styles: [`
     :host { display: block; min-width: 0; }
-    .audit-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .audit-kpi { border: 1px solid var(--smp-border); border-radius: 8px; padding: 11px 13px; background: var(--smp-surface); display: grid; gap: 3px; border-inline-start: 3px solid var(--smp-primary); }
-    .audit-kpi span { font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-muted); text-transform: uppercase; }
-    .audit-kpi strong { font-size: 1.3rem; font-weight: 800; line-height: 1.1; }
-    .audit-kpi small { font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-text-secondary); }
-    .audit-kpi.tone-in { border-inline-start-color: var(--smp-success); }
-    .audit-kpi.tone-in small { color: var(--smp-success-deep); }
-    .audit-kpi.tone-out { border-inline-start-color: var(--smp-danger); }
+    .audit-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md, 8px); background: var(--smp-surface); overflow: hidden; margin-bottom: 14px; }
+    .audit-kpi { padding: 11px 14px; display: grid; gap: 2px; border-inline-end: 1px solid var(--smp-border); }
+    .audit-kpi:last-child { border-inline-end: 0; }
+    .audit-kpi span { font-size: var(--smp-text-xs); font-weight: 650; color: var(--smp-muted); }
+    .audit-kpi strong { font-size: 1.2rem; font-weight: 750; line-height: 1.15; font-variant-numeric: tabular-nums; color: var(--smp-text); }
+    .audit-kpi small { font-size: var(--smp-text-xs); font-weight: 650; color: var(--smp-text-secondary); font-variant-numeric: tabular-nums; }
+    .audit-kpi.tone-in small { color: var(--smp-success-deep, var(--smp-success)); }
     .audit-kpi.tone-out small { color: var(--smp-danger); }
-    .audit-kpi.tone-adj { border-inline-start-color: var(--smp-warning); }
-    .audit-kpi.tone-adj small { color: var(--smp-warning-deep); }
-    .audit-kpi.tone-transfer { border-inline-start-color: var(--smp-violet); }
-    .audit-kpi.tone-partial { border-inline-start-color: var(--smp-border-strong); background: var(--smp-surface-soft); }
+    .audit-kpi.tone-adj small { color: var(--smp-warning-deep, var(--smp-warning)); }
+    .audit-kpi.tone-partial { background: var(--smp-surface-soft); }
 
-    .audit-filters { padding: 14px; margin-bottom: 14px; display: grid; gap: 12px; }
-    .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
+    .audit-filters { padding: 14px; margin-bottom: 14px; display: grid; gap: 12px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md, 8px); background: var(--smp-surface); }
+    .filter-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
     .filter-search { grid-column: span 2; }
     .filter-field { display: grid; gap: 4px; min-width: 0; }
-    .filter-field span { font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-muted); }
+    .filter-field span { font-size: var(--smp-text-xs); font-weight: 650; color: var(--smp-muted); }
+    .filter-field .smp-input { height: 36px; border-radius: var(--smp-radius-sm, 6px); font-size: var(--smp-text-sm); }
     .filter-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 
     .audit-workspace { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
     .audit-workspace:has(.audit-detail) { grid-template-columns: minmax(0, 1fr) 330px; }
-    .audit-table-card { padding: 12px; min-width: 0; }
+    .audit-table-card { padding: 0; min-width: 0; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md, 8px); background: var(--smp-surface); overflow: hidden; }
     .table-scroll { overflow-x: auto; }
     .audit-table { width: 100%; border-collapse: collapse; font-size: var(--smp-text-sm); }
-    .audit-table th { text-align: start; padding: 9px 10px; font-size: var(--smp-text-xs); font-weight: 800; color: var(--smp-muted); text-transform: uppercase; border-bottom: 1px solid var(--smp-border); white-space: nowrap; }
-    .audit-table td { padding: 10px; border-bottom: 1px solid var(--smp-border-soft); vertical-align: middle; }
+    .audit-table th { text-align: start; padding: 9px 12px; font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-muted); background: var(--smp-surface-soft); border-bottom: 1px solid var(--smp-border); white-space: nowrap; }
+    .audit-table td { padding: 9px 12px; border-bottom: 1px solid var(--smp-border-soft); vertical-align: middle; }
     .audit-table tbody tr { cursor: pointer; transition: background var(--smp-transition-fast); }
     .audit-table tbody tr:hover { background: var(--smp-surface-soft); }
     .audit-table tbody tr.selected { background: var(--smp-primary-soft); }
-    .cell-date { white-space: nowrap; color: var(--smp-text-secondary); }
+    .cell-date { white-space: nowrap; color: var(--smp-text-secondary); font-variant-numeric: tabular-nums; }
     .prod-cell, .origin-cell, .user-cell { display: grid; gap: 2px; min-width: 0; }
     .prod-cell small, .origin-cell small, .user-cell small, .cell-delta small { color: var(--smp-muted); font-size: var(--smp-text-xs); }
-    .cell-delta { white-space: nowrap; }
-    .cell-delta[data-sign="pos"] strong { color: var(--smp-success-deep); }
+    .cell-delta { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .cell-delta[data-sign="pos"] strong { color: var(--smp-success-deep, var(--smp-success)); }
     .cell-delta[data-sign="neg"] strong { color: var(--smp-danger); }
-    .cell-balances { white-space: nowrap; }
+    .cell-balances { white-space: nowrap; font-variant-numeric: tabular-nums; }
     .cell-loc { white-space: nowrap; color: var(--smp-text-secondary); }
     .arrow { margin-inline: 4px; color: var(--smp-muted); }
 
-    .type-badge { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 6px; font-size: var(--smp-text-xs); font-weight: 800; white-space: nowrap; background: var(--smp-surface-soft); color: var(--smp-text-secondary); border: 1px solid var(--smp-border); }
-    .type-badge[data-tone="in"] { background: var(--smp-success-soft); color: var(--smp-success-deep); border-color: color-mix(in srgb, var(--smp-success) 30%, var(--smp-border)); }
-    .type-badge[data-tone="out"] { background: var(--smp-danger-soft); color: var(--smp-danger); border-color: color-mix(in srgb, var(--smp-danger) 30%, var(--smp-border)); }
-    .type-badge[data-tone="adj"] { background: var(--smp-warning-soft); color: var(--smp-warning-deep); border-color: color-mix(in srgb, var(--smp-warning) 35%, var(--smp-border)); }
-    .type-badge[data-tone="transfer"] { background: var(--smp-violet-soft); color: var(--smp-violet); border-color: color-mix(in srgb, var(--smp-violet) 30%, var(--smp-border)); }
-    .partial-tag { display: inline-flex; padding: 2px 7px; border-radius: 5px; font-size: var(--smp-text-xs); font-weight: 700; background: var(--smp-muted-soft); color: var(--smp-text-secondary); border: 1px dashed var(--smp-border-strong); }
+    .type-badge { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 4px; font-size: var(--smp-text-xs); font-weight: 700; white-space: nowrap; background: var(--smp-surface-soft); color: var(--smp-text-secondary); border: 1px solid var(--smp-border); }
+    .type-badge[data-tone="in"] { background: var(--smp-success-soft); color: var(--smp-success-deep, var(--smp-success)); border-color: color-mix(in srgb, var(--smp-success) 25%, var(--smp-border)); }
+    .type-badge[data-tone="out"] { background: var(--smp-danger-soft); color: var(--smp-danger); border-color: color-mix(in srgb, var(--smp-danger) 25%, var(--smp-border)); }
+    .type-badge[data-tone="adj"] { background: var(--smp-warning-soft); color: var(--smp-warning-deep, var(--smp-warning)); border-color: color-mix(in srgb, var(--smp-warning) 30%, var(--smp-border)); }
+    .type-badge[data-tone="transfer"] { background: var(--smp-violet-soft); color: var(--smp-violet); border-color: color-mix(in srgb, var(--smp-violet) 25%, var(--smp-border)); }
+    .partial-tag { display: inline-flex; padding: 2px 6px; border-radius: 4px; font-size: var(--smp-text-xs); font-weight: 650; background: var(--smp-surface-soft); color: var(--smp-text-secondary); border: 1px dashed var(--smp-border-strong); }
 
-    .audit-detail { padding: 14px; display: grid; gap: 12px; position: sticky; inset-block-start: 14px; }
+    .audit-detail { padding: 14px; display: grid; gap: 12px; position: sticky; inset-block-start: 14px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md, 8px); background: var(--smp-surface); }
     .detail-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; border-bottom: 1px solid var(--smp-border-soft); padding-bottom: 10px; }
-    .detail-head h2 { margin: 6px 0 2px; font-size: 1rem; font-weight: 800; }
+    .detail-head h2 { margin: 6px 0 2px; font-size: 1rem; font-weight: 750; }
     .detail-head small { color: var(--smp-muted); font-size: var(--smp-text-xs); word-break: break-all; }
-    .partial-warning { padding: 9px 11px; border-radius: 7px; border-inline-start: 3px solid var(--smp-warning); background: var(--smp-warning-soft); color: var(--smp-warning-deep); font-size: var(--smp-text-xs); font-weight: 700; line-height: 1.4; }
+    .partial-warning { display: flex; align-items: flex-start; gap: 7px; padding: 9px 11px; border-radius: var(--smp-radius-sm, 6px); border: 1px solid color-mix(in srgb, var(--smp-warning) 35%, var(--smp-border)); background: var(--smp-warning-soft); color: var(--smp-warning-deep, var(--smp-warning)); font-size: var(--smp-text-xs); font-weight: 650; line-height: 1.4; }
     .detail-list { margin: 0; display: grid; gap: 8px; }
     .detail-list > div { display: grid; gap: 2px; padding-bottom: 6px; border-bottom: 1px solid var(--smp-border-soft); }
-    .detail-list dt { font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-muted); text-transform: uppercase; }
-    .detail-list dd { margin: 0; font-size: var(--smp-text-sm); font-weight: 600; word-break: break-word; }
+    .detail-list dt { font-size: var(--smp-text-xs); font-weight: 650; color: var(--smp-muted); }
+    .detail-list dd { margin: 0; font-size: var(--smp-text-sm); font-weight: 600; word-break: break-word; font-variant-numeric: tabular-nums; }
     .notes-value { white-space: pre-wrap; }
     .detail-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 
@@ -444,6 +448,8 @@ import {
     }
     @media (max-width: 640px) {
       .filter-search { grid-column: auto; }
+      .audit-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .audit-kpi { border-bottom: 1px solid var(--smp-border); }
     }
   `],
 })

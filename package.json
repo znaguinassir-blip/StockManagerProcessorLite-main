@@ -1,0 +1,16 @@
+{
+  "name": "stock-manager-processor-lite-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "MyStocky"
+  ],
+  "scripts": {
+    "build": "cd MyStocky && ./node_modules/.bin/ng build",
+    "dev": "node server.cjs",
+    "start": "node server.cjs"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

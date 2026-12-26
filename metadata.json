@@ -1,0 +1,5 @@
+{
+  "name": "Stock Manager Processor Lite",
+  "description": "Commercial and inventory management web application for SMEs (migrated from Angular + Electron + Spring Boot).",
+  "requestFramePermissions": []
+}

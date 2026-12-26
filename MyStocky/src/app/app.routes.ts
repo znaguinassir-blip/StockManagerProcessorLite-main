@@ -14,7 +14,6 @@ export const routes: Routes = [
   },
   {
     path: 'welcome',
-    canActivate: [privacyPolicyGuard, setupEntryGuard],
     loadComponent: () => import('./features/welcome/pages/welcome.page').then((m) => m.WelcomePage),
   },
   {
@@ -113,10 +112,14 @@ export const routes: Routes = [
         loadComponent: () => import('./features/data-exchange/pages/data-export.page').then((m) => m.DataExportPage),
       },
       {
-        path: 'data-exchange/database',
+        path: 'data-exchange/history',
         canActivate: [roleGuard(['ADMIN'])],
-        data: { view: 'overview' },
-        loadComponent: () => import('./features/data-exchange/pages/data-database.page').then((m) => m.DataDatabasePage),
+        loadComponent: () => import('./features/data-exchange/pages/data-history.page').then((m) => m.DataHistoryPage),
+      },
+      {
+        path: 'data-exchange/database',
+        pathMatch: 'full',
+        redirectTo: 'data-exchange/backups',
       },
       {
         path: 'data-exchange/backups',

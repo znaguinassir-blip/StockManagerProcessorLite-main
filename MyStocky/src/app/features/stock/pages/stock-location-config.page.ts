@@ -10,6 +10,7 @@ import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpFieldComponent } from '../../../shared/ui/smp-field.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../shared/ui/smp-icon.component';
 import { ConfirmModalComponent } from '../../../shared/ui/confirm-modal.component';
 import { CreateLocationCommand, LocationKind, LocationTreeNode, childKindsFor } from '../models/location.model';
 import { StockLocationSummary, StockLocationUpdateRequest, locationTypeIcon, locationNameKey } from '../models/stock.model';
@@ -34,15 +35,21 @@ interface LocationFormErrors {
   selector: 'app-stock-location-config-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpFieldComponent, SmpButtonComponent, ConfirmModalComponent, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpFieldComponent, SmpButtonComponent, SmpIconComponent, ConfirmModalComponent, TranslatePipe],
   template: `
     <app-page-header
       [eyebrow]="'stock.location_config.eyebrow' | translate"
       [title]="pageTitle()"
       [description]="pageDescription()"
     >
-      <a class="smp-action-secondary" routerLink="/app/stock/dashboard">{{ 'stock.location_config.back_stock' | translate }}</a>
-      <a class="smp-action-secondary" *ngIf="currentLocation()" [routerLink]="['/app/stock/locations', currentLocation()?.code]">{{ 'stock.location_config.view_content' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/locations">
+        <smp-icon name="warehouse" size="xs" />
+        <span>{{ 'stock.location_config.back_stock' | translate }}</span>
+      </a>
+      <a smpButton variant="secondary" size="sm" *ngIf="currentLocation()" [routerLink]="['/app/stock/locations', currentLocation()?.code]">
+        <smp-icon name="eye" size="xs" />
+        <span>{{ 'stock.location_config.view_content' | translate }}</span>
+      </a>
     </app-page-header>
 
     <app-skeleton-list *ngIf="locationStore.loading()" [rows]="5" />
@@ -50,7 +57,6 @@ interface LocationFormErrors {
     <section class="workspace" *ngIf="!locationStore.loading()">
       <article class="smp-card create-card">
         <div class="section-head">
-          <span class="smp-pill">{{ isCreateMode() ? ('stock.location_config.create_pill' | translate) : ('stock.location_config.edit_pill' | translate) }}</span>
           <h3>{{ isCreateMode() ? ('stock.location_config.create_title' | translate) : ('stock.location_config.edit_title' | translate) }}</h3>
           <p>{{ isCreateMode() ? ('stock.location_config.create_desc' | translate) : ('stock.location_config.edit_desc' | translate) }}</p>
         </div>
@@ -126,10 +132,12 @@ interface LocationFormErrors {
                 <p>{{ 'stock.location_config.step_confirm_desc' | translate }}</p>
               </div>
             </div>
-            <button smpButton variant="primary" type="submit" [loading]="saving()" [disabled]="saving() || !isCreateFormValid()">
-              {{ saving() ? ('stock.location_config.saving_btn' | translate) : ('stock.location_config.create_btn' | translate) }}
-            </button>
-            <button type="button" class="smp-action-secondary" (click)="onCancelRequested(['/app/stock/locations'])">{{ 'stock.location_config.cancel_btn' | translate }}</button>
+            <div class="step-cta-row">
+              <button smpButton variant="primary" size="sm" type="submit" [loading]="saving()" [disabled]="saving() || !isCreateFormValid()">
+                {{ saving() ? ('stock.location_config.saving_btn' | translate) : ('stock.location_config.create_btn' | translate) }}
+              </button>
+              <button smpButton variant="secondary" size="sm" type="button" (click)="onCancelRequested(['/app/stock/locations'])">{{ 'stock.location_config.cancel_btn' | translate }}</button>
+            </div>
           </div>
           </form>
         </ng-container>
@@ -182,25 +190,26 @@ interface LocationFormErrors {
             <p class="success" *ngIf="success()">{{ success() }}</p>
 
             <div class="form-actions edit-action-bar">
-              <button type="button" class="smp-action-secondary" (click)="onCancelRequested(['/app/stock/locations', locationCode])">{{ 'stock.location_config.cancel_btn' | translate }}</button>
-              <button smpButton variant="primary" type="submit" [loading]="saving()" [disabled]="saving() || !isEditFormValid()">
+              <button smpButton variant="secondary" size="sm" type="button" (click)="onCancelRequested(['/app/stock/locations', locationCode])">{{ 'stock.location_config.cancel_btn' | translate }}</button>
+              <button smpButton variant="primary" size="sm" type="submit" [loading]="saving()" [disabled]="saving() || !isEditFormValid()">
                 {{ saving() ? ('stock.location_config.saving_btn' | translate) : ('stock.location_config.save_btn' | translate) }}
               </button>
-              <button smpButton variant="secondary" type="button" *ngIf="!isSystemLocation(loc)" [disabled]="saving()" (click)="requestActiveToggle()">
+              <button smpButton variant="secondary" size="sm" type="button" *ngIf="!isSystemLocation(loc)" [disabled]="saving()" (click)="requestActiveToggle()">
                 {{ (loc.active ? 'stock.location_config.deactivate_btn' : 'stock.location_config.activate_btn') | translate }}
               </button>
-              <button smpButton variant="danger" type="button"
+              <button smpButton variant="danger" size="sm" type="button"
                 *ngIf="canArchive() && !isSystemLocation(loc)"
                 [disabled]="saving()"
                 (click)="showArchiveConfirm.set(true)"
                 class="archive-btn">
-                {{ 'stock.location_config.archive_btn' | translate }}
+                <smp-icon name="archive" size="xs" />
+                <span>{{ 'stock.location_config.archive_btn' | translate }}</span>
               </button>
             </div>
             </form>
             <!-- Informational panel: visible when stock or movements exist -->
             <div class="archive-policy" *ngIf="currentLocation()?.configured && stockOrMovements()">
-              <span class="smp-pill">{{ 'stock.location_config.policy_pill' | translate }}</span>
+              <strong class="policy-title"><smp-icon name="info" size="xs" /> {{ 'stock.location_config.policy_pill' | translate }}</strong>
               <div class="policy-checks">
                 <span [class.pass]="!stockOrMovements()">{{ 'stock.location_config.policy_empty' | translate }}: {{ 'stock.location_config.policy_empty_desc' | translate }}</span>
                 <span [class.pass]="!anyMovements()">{{ 'stock.location_config.policy_audit' | translate }}: {{ 'stock.location_config.policy_audit_desc' | translate }}</span>
@@ -258,100 +267,65 @@ interface LocationFormErrors {
   styles: [`
     :host { display:block; width:100%; }
     .workspace { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--smp-space-4); align-items:start; }
-    .smp-card { padding:var(--smp-space-5); border-radius:8px; }
-    .section-head { display:grid; gap:var(--smp-space-2); margin-bottom:14px; }
-    .section-head.inline { display:flex; justify-content:space-between; align-items:start; gap:14px; }
-    h3 { margin:8px 0 4px; font-size:var(--smp-text-xl); letter-spacing:0; }
-    h4 { margin:0; font-size:.98rem; letter-spacing:0; }
-    p { margin:0; color:var(--smp-muted); line-height:1.55; }
-    .uc-create-flow { display:grid; gap:14px; }
-    .uc-step { border:1px solid var(--smp-border); border-radius:8px; padding:14px; background:var(--smp-surface-soft); }
+    .smp-card { padding:var(--smp-space-5); border:1px solid var(--smp-border); border-radius:var(--smp-radius-md,8px); background:var(--smp-surface); }
+    .section-head { display:grid; gap:4px; margin-bottom:14px; }
+    h3 { margin:0; font-size:1.05rem; font-weight:750; letter-spacing:-.01em; color:var(--smp-text); }
+    h4 { margin:0; font-size:.92rem; font-weight:700; color:var(--smp-text); }
+    p { margin:0; color:var(--smp-muted); line-height:1.5; font-size:var(--smp-text-sm); }
+    .uc-create-flow { display:grid; gap:12px; }
+    .uc-step { border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:14px; background:var(--smp-surface-soft); }
     .uc-step-head { display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:start; margin-bottom:12px; }
-    .uc-step-head p { font-size:.82rem; }
-    .uc-step-index { width:28px; height:28px; border-radius:999px; display:inline-grid; place-items:center; background:var(--smp-primary); color:#fff; font-weight:900; font-size:.8rem; }
-    .selected-kind-card { display:grid; gap:4px; border:1px dashed var(--smp-border); border-radius:8px; padding:11px 12px; background:var(--smp-surface); }
-    .selected-kind-card span { color:var(--smp-muted); font-size:.76rem; font-weight:800; text-transform:uppercase; letter-spacing:.04em; }
-    .selected-kind-card strong { font-size:.92rem; }
-    .selected-kind-card p { font-size:.82rem; }
-    .kind-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; margin-bottom:16px; }
-    .kind-grid button { border:1px solid var(--smp-border); border-radius:8px; padding:15px; background:var(--smp-surface-soft); color:var(--smp-text); text-align:start; display:grid; gap:7px; cursor:pointer; transition:border-color .15s ease,background .15s ease,box-shadow .15s ease; }
-    .kind-grid button span { color:var(--smp-muted); font-size:.82rem; line-height:1.35; }
-    .kind-grid button:hover { border-color:var(--smp-primary-soft); background:var(--smp-surface); }
-    .kind-icon { width:40px; height:40px; object-fit:contain; }
-    .kind-grid button.active { border-color:var(--smp-primary); background:var(--smp-primary-soft); box-shadow:var(--smp-shadow-soft); }
-    .kind-grid button:focus-visible { outline:3px solid var(--smp-focus-ring,var(--smp-primary)); outline-offset:2px; }
-    .form-fields { display:grid; gap:var(--smp-space-3); margin-bottom:14px; }
+    .uc-step-head p { font-size:var(--smp-text-xs); }
+    .uc-step-index { width:24px; height:24px; border-radius:4px; display:inline-grid; place-items:center; background:var(--smp-primary-soft); color:var(--smp-primary); font-weight:750; font-size:.78rem; }
+    .step-cta-row { display:flex; flex-wrap:wrap; gap:8px; }
+    .selected-kind-card { display:grid; gap:3px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:10px 12px; background:var(--smp-surface); }
+    .selected-kind-card span { color:var(--smp-muted); font-size:var(--smp-text-xs); font-weight:700; }
+    .selected-kind-card strong { font-size:.9rem; color:var(--smp-text); }
+    .selected-kind-card p { font-size:var(--smp-text-xs); }
+    .kind-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin-bottom:12px; }
+    .kind-grid button { border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:12px; background:var(--smp-surface); color:var(--smp-text); text-align:start; display:grid; gap:6px; cursor:pointer; transition:border-color .14s ease,background .14s ease; }
+    .kind-grid button span { color:var(--smp-muted); font-size:var(--smp-text-xs); line-height:1.35; }
+    .kind-grid button:hover { border-color:color-mix(in srgb,var(--smp-primary) 50%,var(--smp-border)); }
+    .kind-icon { width:34px; height:34px; object-fit:contain; }
+    .kind-grid button.active { border-color:var(--smp-primary); background:var(--smp-primary-soft); }
+    .kind-grid button:focus-visible { outline:2px solid var(--smp-primary); outline-offset:2px; }
+    .form-fields { display:grid; gap:var(--smp-space-3); margin-bottom:10px; }
     .edit-form { display:grid; gap:var(--smp-space-3); }
-    .form-fields label { display:grid; gap:6px; color:var(--smp-muted); font-weight:850; font-size:.82rem; }
-    input, select, textarea { border:1px solid var(--smp-border); border-radius:12px; background:var(--smp-surface-soft); color:var(--smp-text); padding:11px 12px; outline:0; }
+    input, select { height:36px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface); color:var(--smp-text); padding:0 10px; outline:0; font-size:var(--smp-text-sm); }
+    textarea { border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface); color:var(--smp-text); padding:8px 10px; outline:0; font-size:var(--smp-text-sm); }
     input:disabled, select:disabled, textarea:disabled { opacity:.7; cursor:not-allowed; }
-    .code-hint { margin:0; font-size:.76rem; color:var(--smp-muted); display:flex; align-items:center; gap:6px; }
-    .code-hint::before { content:'# '; font-weight:800; color:var(--smp-primary); }
-    .parent-hint { margin:0; font-size:.76rem; color:var(--smp-muted); display:flex; align-items:center; gap:6px; }
-    .parent-hint::before { content:'> '; font-weight:800; color:var(--smp-primary); }
-
-    .readonly-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-    .readonly-grid div { border:1px solid var(--smp-border); border-radius:8px; padding:13px; background:var(--smp-surface-soft); display:grid; gap:5px; }
-    .readonly-grid span { color:var(--smp-muted); font-size:.82rem; }
-    .readonly-grid strong { display:flex; align-items:center; gap:6px; }
-    .type-icon-sm { width:22px; height:22px; object-fit:contain; }
-    .readonly-location { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:12px; align-items:center; border:1px solid var(--smp-border); border-radius:8px; padding:13px; background:var(--smp-surface-soft); margin-bottom:12px; }
-    .readonly-location span { color:var(--smp-muted); display:block; margin-top:3px; }
-    .readonly-location b { border-radius:999px; padding:7px 10px; background:var(--smp-primary-soft); color:var(--smp-primary); }
-    .readonly-icon { width:42px; height:42px; object-fit:contain; }
+    .code-hint, .parent-hint { margin:0; font-size:var(--smp-text-xs); color:var(--smp-muted); }
+    .readonly-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-bottom:12px; }
+    .readonly-grid div { border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:10px 12px; background:var(--smp-surface-soft); display:grid; gap:3px; }
+    .readonly-grid span { color:var(--smp-muted); font-size:var(--smp-text-xs); }
+    .readonly-grid strong { display:flex; align-items:center; gap:6px; font-size:var(--smp-text-sm); color:var(--smp-text); }
+    .type-icon-sm { width:20px; height:20px; object-fit:contain; }
+    .readonly-location { display:grid; grid-template-columns:auto minmax(0,1fr) auto auto; gap:12px; align-items:center; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:12px; background:var(--smp-surface-soft); margin-bottom:12px; }
+    .readonly-location span { color:var(--smp-muted); display:block; margin-top:2px; font-size:var(--smp-text-xs); }
+    .readonly-location b { border-radius:4px; padding:4px 8px; background:var(--smp-surface); border:1px solid var(--smp-border); color:var(--smp-text); font-variant-numeric:tabular-nums; font-size:.82rem; }
+    .readonly-icon { width:36px; height:36px; object-fit:contain; }
     .readonly-badges { display:flex; gap:6px; flex-wrap:wrap; justify-content:flex-end; }
-    .form-actions { display:flex; flex-wrap:wrap; gap:10px; margin-top:14px; }
-    .edit-action-bar { position:sticky; bottom:12px; z-index:4; padding:10px; border:1px solid var(--smp-border); border-radius:8px; background:color-mix(in srgb, var(--smp-surface) 94%, transparent); backdrop-filter:blur(8px); box-shadow:var(--smp-shadow-soft); }
-    .uc-step-confirmation.form-actions { display:grid; gap:10px; }
-    .uc-step-confirmation .uc-step-head { margin-bottom:2px; }
-    .uc-step-confirmation button, .uc-step-confirmation a { justify-self:start; }
-    .success { color:var(--smp-success); font-weight:900; margin-top:12px; }
-    .form-summary { border-radius:8px; padding:10px 12px; font-size:.86rem; font-weight:850; }
-    .error-summary { color:var(--smp-danger); background:var(--smp-danger-soft); border:1px solid color-mix(in srgb, var(--smp-danger) 28%, transparent); }
-    .text-success { color:var(--smp-success); }
-    .text-danger { color:var(--smp-danger); }
-    .archive-policy { margin-top:14px; border:1px solid var(--smp-border); border-radius:8px; padding:13px; background:var(--smp-surface-soft); display:grid; gap:9px; }
-    .policy-checks { display:grid; gap:6px; font-size:.82rem; }
-    .policy-checks span { color:var(--smp-muted); }
-    .policy-checks span.pass { color:var(--smp-success); }
-.head-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
-    .empty-cta { display:flex; justify-content:center; padding-top:14px; }
-    .location-tree { display:grid; gap:6px; }
-    .loc-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:var(--smp-space-3); align-items:center; border:1px solid var(--smp-border); border-radius:8px; padding:11px 13px; background:var(--smp-surface-soft); transition:border-color .15s ease,background .15s ease,box-shadow .15s ease; }
-    .loc-row.child { margin-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 26px)); }
-    .loc-row.child::before { content:''; position:absolute; top:0; bottom:0; inset-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 26px) - 17px); width:1px; background:var(--smp-border); }
-    .loc-row:hover { border-color:var(--smp-primary); box-shadow:var(--smp-shadow-soft); }
-    .loc-row.root { background:var(--smp-surface); border-inline-start:4px solid var(--smp-primary); font-weight:800; }
-    .loc-row.root .loc-label { font-size:1.02rem; text-transform:uppercase; letter-spacing:.02em; }
-    .loc-main { display:grid; grid-template-columns:auto 1fr; gap:10px; align-items:center; min-width:0; color:inherit; text-decoration:none; }
-    .loc-name { display:grid; gap:3px; min-width:0; }
-    .loc-label { font-weight:800; letter-spacing:0; overflow-wrap:anywhere; }
-    .loc-meta { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    .loc-path { font-size:.72rem; color:var(--smp-muted); }
-    .type-chip, .status-chip, .system-chip { display:inline-block; padding:3px 7px; font-size:.68rem; font-weight:800; border-radius:4px; white-space:nowrap; }
+    .type-chip, .status-chip, .system-chip { display:inline-flex; align-items:center; padding:2px 6px; font-size:.68rem; font-weight:700; border-radius:4px; white-space:nowrap; }
     .type-chip { color:var(--smp-muted); background:var(--smp-surface); border:1px solid var(--smp-border); }
     .status-chip { color:var(--smp-danger); background:var(--smp-danger-soft); }
     .status-chip.on { color:var(--smp-success); background:var(--smp-success-soft); }
-    .system-chip { color:#fff; background:var(--smp-primary); text-transform:uppercase; letter-spacing:.04em; }
-    .loc-qty { justify-self:end; min-width:44px; text-align:center; border-radius:999px; padding:7px 10px; background:var(--smp-surface); color:var(--smp-primary); font-variant-numeric:tabular-nums; }
-    .loc-row.active .loc-qty { background:var(--smp-success-soft); color:var(--smp-success); }
-    .loc-row.audit .loc-qty { background:var(--smp-warning-soft); color:var(--smp-warning); }
-    .loc-row.inactive .loc-qty { background:var(--smp-danger-soft); color:var(--smp-danger); }
-    .loc-row.inactive .loc-label { color:var(--smp-muted); }
+    .system-chip { color:var(--smp-text-secondary); background:var(--smp-surface); border:1px solid var(--smp-border); }
+    .form-actions { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
+    .edit-action-bar { padding:10px 12px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface-soft); }
+    .uc-step-confirmation.form-actions { display:grid; gap:10px; }
+    .uc-step-confirmation .uc-step-head { margin-bottom:2px; }
+    .success { color:var(--smp-success); font-weight:700; margin-top:8px; }
+    .form-summary { border-radius:var(--smp-radius-sm,6px); padding:9px 12px; font-size:var(--smp-text-sm); font-weight:650; }
+    .error-summary { color:var(--smp-danger); background:var(--smp-danger-soft); border:1px solid color-mix(in srgb, var(--smp-danger) 28%, transparent); }
+    .text-success { color:var(--smp-success); }
+    .text-danger { color:var(--smp-danger); }
+    .archive-policy { margin-top:14px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:12px; background:var(--smp-surface-soft); display:grid; gap:8px; }
+    .policy-title { display:inline-flex; align-items:center; gap:6px; font-size:var(--smp-text-xs); font-weight:700; color:var(--smp-text-secondary); }
+    .policy-checks { display:grid; gap:5px; font-size:var(--smp-text-xs); }
+    .policy-checks span { color:var(--smp-muted); }
+    .policy-checks span.pass { color:var(--smp-success); }
     .archive-btn { color:#fff; }
-    .loc-actions { display:flex; gap:6px; }
-    .loc-actions a { display:inline-flex; align-items:center; min-height:34px; font-size:.76rem; font-weight:800; color:var(--smp-primary); text-decoration:none; border:1px solid var(--smp-border); border-radius:6px; padding:5px 10px; background:var(--smp-surface); transition:border-color .15s ease,background .15s ease; }
-    .loc-actions a:hover { border-color:var(--smp-primary-soft); background:var(--smp-primary-soft); }
-    .loc-row:focus-within { border-color:var(--smp-primary); box-shadow:0 0 0 2px var(--smp-primary-soft); }
     @media(max-width:1180px) { .workspace, .kind-grid, .readonly-grid, .readonly-location { grid-template-columns:1fr; } .readonly-badges { justify-content:flex-start; } }
-    @media(max-width:640px) {
-      :host { --tree-indent: 14px; }
-      .loc-row { grid-template-columns:minmax(0,1fr) auto; padding:10px; }
-      .loc-actions { grid-column:1 / -1; display:flex; flex-wrap:wrap; }
-      .loc-qty { justify-self:end; }
-      .loc-path { overflow-wrap:anywhere; }
-      .loc-label { white-space:normal; }
-    }
     :focus-visible { outline:2px solid var(--smp-primary); outline-offset:2px; border-radius:4px; }
   `],
 })

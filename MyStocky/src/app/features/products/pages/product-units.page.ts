@@ -8,6 +8,7 @@ import { CompanyService } from '../../../core/services/company.service';
 import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { ProductUnitConfigComponent, UnitHierarchyDraftSnapshot } from '../components/product-unit-config.component';
 import { ProductRepository } from '../data/product.repository';
 import { ProductSummary, ProductUnitHierarchy, toBackendUnit, toUiUnit, unitIcon, unitKey } from '../models/product.model';
@@ -35,6 +36,7 @@ interface EquivalenceRow {
     PageHeaderComponent,
     ErrorStateComponent,
     SkeletonListComponent,
+    SmpButtonComponent,
     ProductUnitConfigComponent,
     TranslatePipe,
     AsyncPipe,
@@ -45,8 +47,8 @@ interface EquivalenceRow {
       [title]="product()?.designation || ('products.units.defaultTitle' | translate)"
       [description]="'products.units.description' | translate"
     >
-      <a class="smp-action-secondary smp-action-sm" routerLink="/app/products">{{ 'products.units.catalog' | translate }}</a>
-      <a class="smp-action-secondary smp-action-sm" *ngIf="product()" [routerLink]="['/app/products', product()?.id]">{{ 'products.units.backToSheet' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products/composition">{{ 'workspaces.stock.nav.composition' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" *ngIf="product()" [routerLink]="['/app/products', product()?.id]">{{ 'products.units.backToSheet' | translate }}</a>
     </app-page-header>
 
     <app-skeleton-list *ngIf="loading()" [rows]="4" />
@@ -196,23 +198,23 @@ interface EquivalenceRow {
       .chain-equation.muted { background: var(--smp-surface-soft); border-color: var(--smp-border); color: var(--smp-muted); font-weight: 700; }
       .chain-warning { padding: 8px 10px; border-radius: 8px; background: var(--smp-danger-soft); color: var(--smp-danger); font-size: 0.8rem; font-weight: 800; }
 
-      .table-wrap { overflow-x: auto; border: 1px solid var(--smp-border); border-radius: 8px; }
+      .table-wrap { overflow-x: auto; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm); }
       .equiv-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
-      .equiv-table th { padding: 9px 10px; text-align: start; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; color: var(--smp-muted); background: var(--smp-surface-soft); border-bottom: 1px solid var(--smp-border); white-space: nowrap; }
-      .equiv-table td { padding: 10px; border-bottom: 1px solid var(--smp-border-soft); vertical-align: middle; color: var(--smp-text); }
+      .equiv-table th { padding: 9px 10px; text-align: start; font-size: 0.72rem; font-weight: 600; color: var(--smp-muted); background: var(--smp-surface-soft); border-bottom: 1px solid var(--smp-border); white-space: nowrap; }
+      .equiv-table td { padding: 10px; border-bottom: 1px solid var(--smp-border-soft, var(--smp-border)); vertical-align: middle; color: var(--smp-text); }
       .equiv-table tr:last-child td { border-bottom: 0; }
       .equiv-table tr.is-base td { background: color-mix(in srgb, var(--smp-primary-soft) 35%, transparent); }
       .equiv-table .num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
       .unit-cell { display: inline-flex; align-items: center; gap: 6px; }
       .unit-icon-xs { width: 18px; height: 18px; object-fit: contain; flex-shrink: 0; }
-      .unit-name { font-weight: 800; }
-      .base-mark { padding: 1px 6px; border-radius: 4px; background: var(--smp-primary-soft); color: var(--smp-primary); font-size: 0.68rem; font-weight: 800; }
-      .factor-chip { display: inline-flex; padding: 2px 6px; border-radius: 5px; background: var(--smp-surface-soft); border: 1px solid var(--smp-border); font-weight: 850; font-size: 0.76rem; color: var(--smp-primary); }
-      .stock-cell { font-weight: 800; color: var(--smp-success); }
+      .unit-name { font-weight: 600; }
+      .base-mark { padding: 1px 6px; border-radius: 4px; background: var(--smp-primary-soft); color: var(--smp-primary); font-size: 0.68rem; font-weight: 600; }
+      .factor-chip { display: inline-flex; padding: 2px 6px; border-radius: 4px; background: var(--smp-surface-soft); border: 1px solid var(--smp-border); font-weight: 600; font-size: 0.76rem; color: var(--smp-primary); }
+      .stock-cell { font-weight: 600; color: var(--smp-success-deep, var(--smp-success)); }
       .muted-cell { color: var(--smp-muted); }
 
-      .rule-note { padding: 12px 14px; border-radius: 8px; background: var(--smp-surface-soft); border-inline-start: 3px solid var(--smp-primary); display: grid; gap: 4px; }
-      .rule-note strong { font-size: 0.78rem; color: var(--smp-text); }
+      .rule-note { padding: 12px 14px; border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft); border: 1px solid var(--smp-border); display: grid; gap: 4px; }
+      .rule-note strong { font-size: 0.78rem; font-weight: 600; color: var(--smp-text); }
       .rule-note p { font-size: 0.8rem; }
 
       @media (max-width: 1180px) {

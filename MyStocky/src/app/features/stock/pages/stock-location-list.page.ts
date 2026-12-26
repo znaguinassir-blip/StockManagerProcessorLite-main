@@ -7,6 +7,7 @@ import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../shared/ui/smp-icon.component';
 import { DefaultLocationService } from '../../../core/services/default-location.service';
 import { LocationTreeNode } from '../models/location.model';
 import { StockLocationSummary, locationNameKey, locationTypeIcon } from '../models/stock.model';
@@ -17,14 +18,25 @@ import { resolveLocationPath } from '../utils/location-path';
   selector: 'app-stock-location-list-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink, EmptyStateComponent, ErrorStateComponent, PageHeaderComponent, SkeletonListComponent, SmpButtonComponent, TranslatePipe],
+  imports: [CommonModule, RouterLink, EmptyStateComponent, ErrorStateComponent, PageHeaderComponent, SkeletonListComponent, SmpButtonComponent, SmpIconComponent, TranslatePipe],
   template: `
     <app-page-header
       [eyebrow]="'stock.location_config.list_pill' | translate"
       [title]="'stock.location_config.list_title' | translate"
       [description]="'stock.location_config.page_desc_list' | translate"
     >
-      <a class="smp-action-secondary" routerLink="/app/stock/dashboard">{{ 'stock.location_config.back_stock' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/organization">
+        <smp-icon name="building-2" size="xs" />
+        <span>{{ 'stock.organization.title' | translate }}</span>
+      </a>
+      <button smpButton variant="secondary" size="sm" type="button" (click)="load()">
+        <smp-icon name="refresh-cw" size="xs" />
+        <span>{{ 'stock.location_config.refresh' | translate }}</span>
+      </button>
+      <a smpButton variant="primary" size="sm" routerLink="/app/stock/locations/new">
+        <smp-icon name="plus" size="xs" />
+        <span>{{ 'stock.location_config.new_btn' | translate }}</span>
+      </a>
     </app-page-header>
 
     <app-skeleton-list *ngIf="locationStore.loading()" [rows]="5" />
@@ -33,13 +45,9 @@ import { resolveLocationPath } from '../utils/location-path';
       <article class="smp-card locations-list-card">
         <div class="list-toolbar">
           <p class="stock-scope-note" role="note">
-            <span class="scope-icon" aria-hidden="true">i</span>
+            <smp-icon class="scope-icon" name="info" size="xs" />
             <span>{{ 'stock.location_config.stock_scope_hint' | translate }}</span>
           </p>
-          <div class="head-actions">
-            <a class="smp-action-primary" routerLink="/app/stock/locations/new">{{ 'stock.location_config.new_btn' | translate }}</a>
-            <button smpButton variant="secondary" type="button" (click)="load()">{{ 'stock.location_config.refresh' | translate }}</button>
-          </div>
         </div>
 
         <p class="success" *ngIf="success()">{{ success() }}</p>
@@ -68,7 +76,10 @@ import { resolveLocationPath } from '../utils/location-path';
         } @else if (!locationStore.error()) {
           <app-empty-state icon="LOC" [title]="'stock.location_config.empty_title' | translate" [description]="'stock.location_config.empty_desc' | translate" />
           <div class="empty-cta">
-            <a class="smp-action-primary" routerLink="/app/stock/locations/new">{{ 'stock.location_config.new_btn' | translate }}</a>
+            <a smpButton variant="primary" size="sm" routerLink="/app/stock/locations/new">
+              <smp-icon name="plus" size="xs" />
+              <span>{{ 'stock.location_config.new_btn' | translate }}</span>
+            </a>
           </div>
         }
       </article>
@@ -94,10 +105,18 @@ import { resolveLocationPath } from '../utils/location-path';
           <strong class="loc-stock-value">{{ qty }}</strong>
         </div>
         <details class="loc-actions">
-          <summary [attr.aria-label]="'stock.location_config.actions_aria' | translate:{label: displayLabel(node)}"><span aria-hidden="true">•••</span></summary>
+          <summary [attr.aria-label]="'stock.location_config.actions_aria' | translate:{label: displayLabel(node)}" [title]="'stock.location_config.actions_aria' | translate:{label: displayLabel(node)}">
+            <smp-icon name="more-horizontal" size="sm" />
+          </summary>
           <div class="loc-action-menu">
-            <a [routerLink]="['/app/stock/locations', node.code]">{{ 'stock.location_config.view_btn' | translate }}</a>
-            <a [routerLink]="['/app/stock/locations', node.code, 'config']">{{ 'stock.location_config.edit_btn' | translate }}</a>
+            <a [routerLink]="['/app/stock/locations', node.code]">
+              <smp-icon name="eye" size="xs" />
+              <span>{{ 'stock.location_config.view_btn' | translate }}</span>
+            </a>
+            <a [routerLink]="['/app/stock/locations', node.code, 'config']">
+              <smp-icon name="pencil" size="xs" />
+              <span>{{ 'stock.location_config.edit_btn' | translate }}</span>
+            </a>
           </div>
         </details>
       </div>
@@ -111,59 +130,50 @@ import { resolveLocationPath } from '../utils/location-path';
   styles: [`
     :host { display:block; width:100%; }
     .locations-list-page { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--smp-space-4); align-items:start; }
-    .smp-card { padding:var(--smp-space-5); border-radius:8px; }
-    .list-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:var(--smp-space-3); margin-bottom:14px; }
-    p { margin:0; color:var(--smp-muted); line-height:1.55; }
-    .head-actions { display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end; }
-    .stock-scope-note { display:flex; align-items:flex-start; gap:9px; padding:9px 12px; border-inline-start:3px solid var(--smp-primary); border-radius:8px; background:var(--smp-primary-soft); font-size:.82rem; }
-    .scope-icon { flex:0 0 18px; width:18px; height:18px; display:grid; place-items:center; border-radius:50%; color:var(--smp-primary); background:var(--smp-surface); font-size:.76rem; font-weight:900; }
+    .smp-card { padding:var(--smp-space-5); border-radius:var(--smp-radius-md,8px); border:1px solid var(--smp-border); background:var(--smp-surface); }
+    .list-toolbar { margin-bottom:14px; }
+    p { margin:0; color:var(--smp-muted); line-height:1.5; }
+    .stock-scope-note { display:flex; align-items:flex-start; gap:8px; padding:9px 12px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface-soft); font-size:var(--smp-text-sm); color:var(--smp-text-secondary); }
+    .scope-icon { flex:0 0 auto; margin-top:2px; color:var(--smp-primary); }
     .empty-cta { display:flex; justify-content:center; padding-top:14px; }
-    .location-tree { display:grid; gap:8px; }
-    .loc-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(116px,auto) auto; grid-template-areas:'main stock actions'; gap:var(--smp-space-3); align-items:center; min-width:0; border:1px solid var(--smp-border); border-radius:12px; padding:10px 12px; background:var(--smp-surface-soft); transition:border-color .15s ease,background .15s ease,box-shadow .15s ease; }
-    .loc-row.child { margin-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 26px)); }
-    .loc-row.child::before { content:''; position:absolute; top:-9px; bottom:50%; inset-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 26px) - 15px); width:1px; background:var(--smp-border); }
-    .loc-row:hover { border-color:var(--smp-primary); box-shadow:var(--smp-shadow-soft); }
-    .loc-row.root { background:var(--smp-surface); border-inline-start:4px solid var(--smp-primary); box-shadow:var(--smp-shadow-soft); }
-    .loc-row[data-kind="DEPARTMENT"] { border-inline-start:3px solid var(--smp-success); }
-    .loc-row[data-kind="STORAGE_AREA"] { border-inline-start:3px solid var(--smp-violet); }
-    .loc-row.root .loc-label { font-size:1rem; }
+    .location-tree { display:grid; gap:6px; }
+    .loc-row { position:relative; display:grid; grid-template-columns:minmax(0,1fr) minmax(116px,auto) auto; grid-template-areas:'main stock actions'; gap:var(--smp-space-3); align-items:center; min-width:0; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); padding:10px 12px; background:var(--smp-surface); transition:border-color .14s ease,background .14s ease; }
+    .loc-row.child { margin-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 24px)); background:var(--smp-surface-soft); }
+    .loc-row.child::before { content:''; position:absolute; top:-7px; bottom:50%; inset-inline-start:calc(var(--lvl, 0) * var(--tree-indent, 24px) - 13px); width:1px; background:var(--smp-border); }
+    .loc-row:hover { border-color:color-mix(in srgb,var(--smp-primary) 45%,var(--smp-border)); }
+    .loc-row.root { background:var(--smp-surface); }
+    .loc-row.root .loc-label { font-size:.96rem; }
     .loc-main { grid-area:main; display:grid; grid-template-columns:auto minmax(0,1fr); gap:10px; align-items:center; min-width:0; color:inherit; text-decoration:none; }
     .loc-name { display:grid; gap:3px; min-width:0; }
-    .loc-label { font-weight:800; letter-spacing:0; overflow-wrap:anywhere; }
+    .loc-label { font-weight:700; color:var(--smp-text); overflow-wrap:anywhere; }
     .loc-meta { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-    .loc-path { font-size:.72rem; color:var(--smp-muted); }
-    .tier-chip, .type-chip, .status-chip, .system-chip { display:inline-flex; align-items:center; min-height:22px; padding:3px 8px; font-size:.68rem; font-weight:800; border-radius:999px; white-space:nowrap; }
+    .loc-path { font-size:var(--smp-text-xs); color:var(--smp-muted); }
+    .tier-chip, .type-chip, .status-chip, .system-chip { display:inline-flex; align-items:center; min-height:20px; padding:1px 6px; font-size:.68rem; font-weight:700; border-radius:4px; white-space:nowrap; }
     .tier-chip { color:var(--smp-primary); background:var(--smp-primary-soft); }
     .tier-chip[data-kind="DEPARTMENT"] { color:var(--smp-success); background:var(--smp-success-soft); }
     .tier-chip[data-kind="STORAGE_AREA"] { color:var(--smp-violet); background:var(--smp-violet-soft); }
     .type-chip { color:var(--smp-muted); background:var(--smp-surface); border:1px solid var(--smp-border); }
     .status-chip { color:var(--smp-danger); background:var(--smp-danger-soft); }
     .status-chip.on { color:var(--smp-success); background:var(--smp-success-soft); }
-    .system-chip { color:#fff; background:var(--smp-primary); text-transform:uppercase; letter-spacing:.04em; }
+    .system-chip { color:var(--smp-text-secondary); background:var(--smp-surface-soft); border:1px solid var(--smp-border); }
     .type-icon-sm { width:22px; height:22px; object-fit:contain; }
-    .loc-stock { grid-area:stock; display:grid; justify-items:end; gap:2px; min-width:116px; max-width:220px; padding:6px 10px; border:1px solid var(--smp-border); border-radius:9px; background:var(--smp-surface); }
-    .loc-stock-label { color:var(--smp-muted); font-size:.64rem; font-weight:800; line-height:1.2; text-align:end; }
-    .loc-stock-value { color:var(--smp-primary); font-size:.82rem; line-height:1.35; font-variant-numeric:tabular-nums; text-align:end; overflow-wrap:anywhere; }
-    .loc-row[data-kind="DEPARTMENT"] .loc-stock-value { color:var(--smp-success); }
-    .loc-row[data-kind="STORAGE_AREA"] .loc-stock-value { color:var(--smp-violet); }
+    .loc-stock { grid-area:stock; display:grid; justify-items:end; gap:1px; min-width:116px; max-width:220px; padding:5px 10px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface); }
+    .loc-stock-label { color:var(--smp-muted); font-size:.64rem; font-weight:650; line-height:1.2; text-align:end; }
+    .loc-stock-value { color:var(--smp-text); font-size:.82rem; font-weight:750; line-height:1.35; font-variant-numeric:tabular-nums; text-align:end; overflow-wrap:anywhere; }
     .loc-row.inactive .loc-label { color:var(--smp-muted); }
     .loc-actions { grid-area:actions; position:relative; justify-self:end; }
-    .loc-actions summary { list-style:none; display:grid; place-items:center; width:38px; height:38px; border:1px solid var(--smp-border); border-radius:9px; background:var(--smp-surface); color:var(--smp-text); cursor:pointer; font-size:.8rem; font-weight:900; letter-spacing:.08em; }
+    .loc-actions summary { list-style:none; display:grid; place-items:center; width:34px; height:34px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface); color:var(--smp-text-secondary); cursor:pointer; }
     .loc-actions summary::-webkit-details-marker { display:none; }
     .loc-actions summary:hover, .loc-actions[open] summary { border-color:var(--smp-primary); background:var(--smp-primary-soft); color:var(--smp-primary); }
-    .loc-action-menu { position:absolute; z-index:5; inset-block-start:calc(100% + 5px); inset-inline-end:0; display:grid; min-width:148px; padding:5px; border:1px solid var(--smp-border); border-radius:10px; background:var(--smp-surface); box-shadow:var(--smp-shadow-soft); }
-    .loc-action-menu a { display:flex; align-items:center; min-height:40px; padding:8px 10px; border-radius:7px; color:var(--smp-text); font-size:.8rem; font-weight:700; text-decoration:none; }
+    .loc-action-menu { position:absolute; z-index:5; inset-block-start:calc(100% + 4px); inset-inline-end:0; display:grid; min-width:152px; padding:4px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm,6px); background:var(--smp-surface); box-shadow:0 4px 12px rgba(15,23,42,.08); }
+    .loc-action-menu a { display:flex; align-items:center; gap:8px; min-height:36px; padding:6px 10px; border-radius:4px; color:var(--smp-text); font-size:.8rem; font-weight:600; text-decoration:none; }
     .loc-action-menu a:hover { color:var(--smp-primary); background:var(--smp-primary-soft); }
-    .loc-row:focus-within { border-color:var(--smp-primary); box-shadow:0 0 0 2px var(--smp-primary-soft); }
-    .success { color:var(--smp-success); font-weight:900; margin:0 0 12px; }
-    .default-location-state { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; padding:12px 14px; border:1px solid var(--smp-warning); border-radius:8px; background:var(--smp-warning-soft); color:var(--smp-text); }
-    .default-location-state.error { border-color:var(--smp-danger); background:var(--smp-danger-soft); }
+    .loc-row:focus-within { border-color:var(--smp-primary); }
+    .success { color:var(--smp-success); font-weight:700; margin:0 0 12px; }
+    .default-location-state { display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 12px; padding:12px 14px; border:1px solid color-mix(in srgb,var(--smp-warning) 40%,var(--smp-border)); border-radius:var(--smp-radius-sm,6px); background:var(--smp-warning-soft); color:var(--smp-text); }
+    .default-location-state.error { border-color:color-mix(in srgb,var(--smp-danger) 40%,var(--smp-border)); background:var(--smp-danger-soft); }
     .default-location-state strong { display:block; font-size:.86rem; }
     .default-location-state p { margin:3px 0 0; font-size:.8rem; }
-    @media(max-width:760px) {
-      .list-toolbar { grid-template-columns:minmax(0,1fr); }
-      .head-actions { justify-content:flex-start; }
-    }
     @media(max-width:640px) {
       :host { --tree-indent: 14px; }
       .loc-row { grid-template-columns:minmax(0,1fr) minmax(100px,auto); grid-template-areas:'main stock' 'main actions'; align-items:start; gap:8px; padding:10px; }

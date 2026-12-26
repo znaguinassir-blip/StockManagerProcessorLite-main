@@ -10,11 +10,10 @@ import { ErrorStateComponent } from '@shared/ui/error-state.component';
 import { ConfirmModalComponent } from '@shared/ui/confirm-modal.component';
 import { ToastService } from '@core/services/toast.service';
 import { InventorySessionStore } from '../../stores/inventory-session.store';
-import { InventorySessionStatus } from '../../models/inventory-session-status.enum';
 import { InventorySummaryComponent } from '../../components/inventory-summary/inventory-summary.component';
 import { InventoryLineTableComponent } from '../../components/inventory-line-table/inventory-line-table.component';
-import { InventoryDifferenceChipComponent } from '../../components/inventory-difference-chip/inventory-difference-chip.component';
 import { SmpButtonComponent } from '@shared/ui/smp-button.component';
+import { SmpIconComponent } from '@shared/ui/smp-icon.component';
 
 type ReviewTab = 'all' | 'positive' | 'negative' | 'zero';
 
@@ -25,8 +24,9 @@ type ReviewTab = 'all' | 'positive' | 'negative' | 'zero';
   imports: [
     CommonModule, FormsModule, RouterLink, TranslatePipe,
     PageHeaderComponent, SkeletonListComponent, ErrorStateComponent,
-    ConfirmModalComponent, SmpButtonComponent,
-    InventorySummaryComponent, InventoryLineTableComponent, InventoryDifferenceChipComponent],
+    ConfirmModalComponent, SmpButtonComponent, SmpIconComponent,
+    InventorySummaryComponent, InventoryLineTableComponent,
+  ],
   template: `
     @if (store.loading()) {
       <app-skeleton-list variant="table-row" [rows]="8" />
@@ -41,42 +41,51 @@ type ReviewTab = 'all' | 'positive' | 'negative' | 'zero';
       <app-page-header
         [title]="('inventory.session.review.title' | translate: { num: session()!.sessionNumber })"
         [description]="'inventory.session.review.desc' | translate"
-      />
+      >
+        <a smpButton variant="secondary" [routerLink]="['/app/stock/inventory', sessionId()]">
+          <smp-icon name="arrow-left" size="sm" [rtlFlip]="true" />
+          {{ 'common.back' | translate }}
+        </a>
+        <button smpButton variant="danger" type="button" [disabled]="store.saving()" (click)="showCancelConfirm.set(true)">
+          <smp-icon name="x-circle" size="sm" />
+          {{ 'inventory.session.review.cancel_btn' | translate }}
+        </button>
+        <button smpButton variant="primary" type="button" [disabled]="store.saving()" (click)="showApproveConfirm.set(true)">
+          <smp-icon name="check-circle-2" size="sm" />
+          {{ 'inventory.session.review.approve_btn' | translate }}
+        </button>
+      </app-page-header>
+
+      <div class="impact-banner" role="alert">
+        <smp-icon name="alert-triangle" size="sm" />
+        <span>{{ 'inventory.session.rule_approval_impact' | translate }}</span>
+      </div>
 
       <app-inventory-summary [session]="session()!" />
 
-      <div class="review-tabs">
+      <div class="review-tabs" role="tablist">
         @for (tab of tabs; track tab) {
           <button
             type="button"
+            role="tab"
             class="tab-btn"
+            [attr.aria-selected]="activeTab() === tab"
             [attr.aria-pressed]="activeTab() === tab"
             [class.active]="activeTab() === tab"
             (click)="activeTab.set(tab)"
           >
             {{ ('inventory.session.review.tab_' + tab) | translate }}
-            <span class="tab-count">({{ tabCounts()[tab] }})</span>
+            <span class="tab-count">{{ tabCounts()[tab] }}</span>
           </button>
         }
       </div>
 
-      <app-inventory-line-table
-        [lines]="filteredLines()"
-        [showCountInput]="false"
-      />
-
-      <div class="review-actions">
-        <a class="smp-action-secondary" [routerLink]="['/app/stock/inventory', sessionId()]">
-          {{ 'common.back' | translate }}
-        </a>
-        <div class="spacer"></div>
-        <button smpButton variant="danger" type="button" [disabled]="store.saving()" (click)="showCancelConfirm.set(true)">
-          {{ 'inventory.session.review.cancel_btn' | translate }}
-        </button>
-        <button smpButton variant="primary" type="button" [disabled]="store.saving()" (click)="showApproveConfirm.set(true)">
-          {{ 'inventory.session.review.approve_btn' | translate }}
-        </button>
-      </div>
+      <section class="table-panel">
+        <app-inventory-line-table
+          [lines]="filteredLines()"
+          [showCountInput]="false"
+        />
+      </section>
     }
 
     @if (showApproveConfirm()) {
@@ -106,83 +115,152 @@ type ReviewTab = 'all' | 'positive' | 'negative' | 'zero';
             />
           </label>
           <div class="cancel-modal-actions">
-            <button smpButton variant="secondary" type="button" [disabled]="store.saving()" (click)="closeCancelReason()">{{ 'common.back' | translate }}</button>
-            <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onCancel()">{{ 'inventory.session.review.cancel_btn' | translate }}</button>
+            <button smpButton variant="secondary" type="button" [disabled]="store.saving()" (click)="closeCancelReason()">
+              {{ 'common.back' | translate }}
+            </button>
+            <button smpButton variant="danger" type="button" [loading]="store.saving()" [disabled]="store.saving()" (click)="onCancel()">
+              {{ 'inventory.session.review.cancel_btn' | translate }}
+            </button>
           </div>
         </div>
       </div>
     }
   `,
   styles: [`
+    :host { display: block; }
+
+    .impact-banner {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      border: 1px solid color-mix(in srgb, var(--smp-warning) 40%, var(--smp-border));
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-warning-soft);
+      color: var(--smp-warning-deep, var(--smp-warning));
+      font-size: 0.84rem;
+    }
+
     .review-tabs {
       display: flex;
-      gap: 0.25rem;
-      margin: 1.5rem 0;
-      border-bottom: 2px solid #e0e0e0;
+      gap: 4px;
+      margin: 14px 0 10px;
+      border-bottom: 1px solid var(--smp-border);
+      overflow-x: auto;
     }
+
     .tab-btn {
-      padding: 0.5rem 1rem;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 14px;
       border: none;
-      background: transparent;
-      cursor: pointer;
-      font-size: 0.9rem;
       border-bottom: 2px solid transparent;
-      margin-bottom: -2px;
-      transition: all 0.15s;
+      margin-bottom: -1px;
+      background: transparent;
+      color: var(--smp-muted);
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 500;
+      white-space: nowrap;
+      transition: color 0.14s ease, border-color 0.14s ease;
     }
-    .tab-btn:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: 2px; }
+
+    .tab-btn:hover { color: var(--smp-text); }
+
+    .tab-btn:focus-visible {
+      outline: 2px solid var(--smp-focus-ring, var(--smp-primary));
+      outline-offset: -2px;
+    }
+
     .tab-btn.active {
-      border-bottom-color: #1976d2;
-      color: #1976d2;
+      border-bottom-color: var(--smp-primary);
+      color: var(--smp-primary);
       font-weight: 600;
     }
-    .tab-count { color: #888; margin-inline-start: 0.25rem; }
-    .review-actions {
-      display: flex;
-      gap: 0.5rem;
-      margin-top: 1.5rem;
+
+    .tab-count {
+      font-size: 0.76rem;
+      font-variant-numeric: tabular-nums;
+      opacity: 0.8;
     }
-    .spacer { flex: 1; }
+
+    .table-panel {
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      overflow: hidden;
+    }
+
     .cancel-modal-overlay {
       position: fixed;
       inset: 0;
       z-index: 2000;
       display: grid;
       place-items: center;
-      padding: var(--smp-space-5);
-      background: rgba(15, 23, 42, 0.55);
-      backdrop-filter: blur(4px);
+      padding: 20px;
+      background: rgba(15, 23, 42, 0.45);
     }
+
     .cancel-modal {
-      width: min(420px, 100%);
+      width: min(440px, 100%);
       max-height: calc(100dvh - 32px);
       overflow-y: auto;
       border: 1px solid var(--smp-border);
-      border-radius: 18px;
-      background: var(--smp-surface-raised);
-      padding: 18px;
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      padding: 20px;
       display: grid;
-      gap: 14px;
-      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+      gap: 12px;
     }
-    .cancel-modal h3 { margin: 0; font-size: var(--smp-text-xl); letter-spacing: -0.04em; color: var(--smp-text); }
-    .cancel-modal p { margin: 0; color: var(--smp-muted); line-height: 1.5; font-size: 0.95rem; }
-    .cancel-reason-field { display: grid; gap: 6px; color: var(--smp-muted); font-weight: 850; }
+
+    .cancel-modal h3 {
+      margin: 0;
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+
+    .cancel-modal p {
+      margin: 0;
+      color: var(--smp-muted);
+      line-height: 1.45;
+      font-size: 0.86rem;
+    }
+
+    .cancel-reason-field {
+      display: grid;
+      gap: 6px;
+      color: var(--smp-text-secondary);
+      font-size: 0.82rem;
+      font-weight: 500;
+    }
+
     .cancel-reason-field input {
       box-sizing: border-box;
       width: 100%;
-      min-height: var(--smp-density-control-height);
+      height: 36px;
       border: 1px solid var(--smp-border);
-      border-radius: 10px;
+      border-radius: 6px;
       background: var(--smp-surface);
       color: var(--smp-text);
-      padding: 8px 10px;
-      font-size: var(--smp-density-text-body);
+      padding: 0 10px;
+      font-size: 0.86rem;
       outline: 0;
     }
-    .cancel-reason-field input:focus { border-color: var(--smp-primary); box-shadow: 0 0 0 3px var(--smp-primary-soft); }
-    .cancel-modal-actions { display: flex; gap: var(--smp-space-3); justify-content: flex-end; margin-top: 6px; }
-    :host-context(html.rtl) .cancel-modal-actions { flex-direction: row-reverse; }
+
+    .cancel-reason-field input:focus {
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--smp-primary) 20%, transparent);
+    }
+
+    .cancel-modal-actions {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      margin-top: 4px;
+    }
   `],
 })
 export class InventorySessionReviewPage {

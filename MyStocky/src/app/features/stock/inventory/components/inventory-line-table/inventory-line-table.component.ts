@@ -7,78 +7,235 @@ import { normalizeUnit } from '../../../../products/models/product.model';
 import { InventoryDifferenceChipComponent } from '../inventory-difference-chip/inventory-difference-chip.component';
 import { InventoryCountInputComponent } from '../inventory-count-input/inventory-count-input.component';
 import { RecordCountRequest } from '../../models/inventory-session.model';
+import { SmpIconComponent } from '@shared/ui/smp-icon.component';
 
 @Component({
   selector: 'app-inventory-line-table',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslatePipe, InventoryDifferenceChipComponent, InventoryCountInputComponent],
+  imports: [
+    CommonModule, FormsModule, TranslatePipe,
+    InventoryDifferenceChipComponent, InventoryCountInputComponent, SmpIconComponent,
+  ],
   template: `
-    <div class="line-table" [class.card-mode]="cardMode">
-      @for (line of lines; track line.id) {
-        <div class="line-row">
-          <div class="line-info">
-            <span class="line-label">{{ line.label }}</span>
-            <span class="line-sku">{{ line.sku }}</span>
-            @if (line.locationCode) {
-              <span class="line-loc-pill">📍 {{ line.locationCode }}</span>
-            }
+    <div class="line-table-wrap">
+      <div class="line-table" [class.card-mode]="cardMode">
+        @if (!cardMode && lines.length > 0) {
+          <div class="line-head" role="row">
+            <span>{{ 'inventory.session.col_product' | translate }}</span>
+            <span class="col-center">{{ 'inventory.session.col_unit' | translate }}</span>
+            <span class="col-num">{{ 'inventory.session.col_expected' | translate }}</span>
+            <span class="col-num">{{ 'inventory.session.col_counted' | translate }}</span>
+            <span class="col-num">{{ 'inventory.session.col_difference' | translate }}</span>
           </div>
-          <div class="line-unit"><span *ngIf="line.unit">{{ ('products.unit.' + normalizeUnit(line.unit)) | translate }}</span></div>
-          <div class="line-expected">{{ line.expectedQuantity | number }}</div>
-          @if (showCountInput) {
-            <div class="line-counted">
-              <app-inventory-count-input
-                [line]="line"
-                [value]="countValue(line)"
-                (valueChange)="onValueChange(line.id, $event)"
-                (counted)="onCounted(line.id, $event)"
-                (enter)="handleEnter(line.id)"
-              />
+        }
+        @for (line of lines; track line.id) {
+          <div class="line-row" [class.is-counted]="line.countedQuantity !== null" [class.has-variance]="hasVariance(line)">
+            <div class="line-info">
+              <div class="line-title-row">
+                <span class="line-label">{{ line.label }}</span>
+                @if (line.sku) {
+                  <span class="line-sku">{{ line.sku }}</span>
+                }
+              </div>
+              @if (line.locationCode || line.reason) {
+                <div class="line-meta">
+                  @if (line.locationCode) {
+                    <span class="line-loc">
+                      <smp-icon name="map-pin" size="xs" />
+                      {{ line.locationCode }}
+                    </span>
+                  }
+                  @if (line.reason) {
+                    <span class="line-reason">{{ line.reason }}</span>
+                  }
+                </div>
+              }
             </div>
-          } @else {
-            <div class="line-counted-value">{{ line.countedQuantity !== null ? (line.countedQuantity | number) : '-' }}</div>
-          }
-          <div class="line-diff">
-            <app-inventory-difference-chip
-              [difference]="line.countedQuantity !== null ? line.countedQuantity - line.expectedQuantity : 0"
-            />
+            <div class="line-unit">
+              <span *ngIf="line.unit">{{ ('products.unit.' + normalizeUnit(line.unit)) | translate }}</span>
+            </div>
+            <div class="line-expected">{{ line.expectedQuantity | number }}</div>
+            @if (showCountInput) {
+              <div class="line-counted">
+                <app-inventory-count-input
+                  [line]="line"
+                  [value]="countValue(line)"
+                  (valueChange)="onValueChange(line.id, $event)"
+                  (counted)="onCounted(line.id, $event)"
+                  (enter)="handleEnter(line.id)"
+                />
+              </div>
+            } @else {
+              <div class="line-counted-value">{{ line.countedQuantity !== null ? (line.countedQuantity | number) : '—' }}</div>
+            }
+            <div class="line-diff">
+              @if (line.countedQuantity !== null) {
+                <app-inventory-difference-chip
+                  [difference]="line.countedQuantity - line.expectedQuantity"
+                />
+              } @else {
+                <span class="diff-pending">—</span>
+              }
+            </div>
           </div>
-        </div>
-      }
+        }
+      </div>
     </div>
   `,
   styles: [`
+    .line-table-wrap {
+      overflow-x: auto;
+    }
+
+    .line-table {
+      width: 100%;
+    }
+
+    .line-head {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      display: grid;
+      grid-template-columns: minmax(0, 2.2fr) 88px 104px 128px 104px;
+      gap: 12px;
+      align-items: center;
+      padding: 10px 14px;
+      background: var(--smp-surface-soft);
+      border-bottom: 1px solid var(--smp-border);
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--smp-muted);
+    }
+
     .line-row {
       display: grid;
-      grid-template-columns: minmax(0, 2fr) 80px 100px 120px 100px;
-      gap: 0.5rem;
+      grid-template-columns: minmax(0, 2.2fr) 88px 104px 128px 104px;
+      gap: 12px;
       align-items: center;
-      padding: 0.5rem 0;
-      border-bottom: 1px solid #eee;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+      background: var(--smp-surface);
+      transition: background 0.12s ease;
     }
-    .line-info { min-width: 0; overflow-wrap: anywhere; }
-    .line-label { font-weight: 500; }
-    .line-sku { font-size: 0.8rem; color: #666; margin-inline-start: 0.5rem; }
-    .line-loc-pill {
-      font-size: 0.72rem;
+
+    .line-row:last-child {
+      border-bottom: none;
+    }
+
+    .line-row:hover {
+      background: var(--smp-surface-soft);
+    }
+
+    .line-info {
+      min-width: 0;
+      display: grid;
+      gap: 3px;
+    }
+
+    .line-title-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
+    }
+
+    .line-label {
       font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
-      background: var(--smp-bg-subtle, #f1f5f9);
-      color: var(--smp-muted, #64748b);
-      margin-inline-start: 0.5rem;
-      border: 1px solid var(--smp-border, #e2e8f0);
+      font-size: 0.875rem;
+      color: var(--smp-text);
+      overflow-wrap: anywhere;
     }
-    .line-unit, .line-expected, .line-counted-value { text-align: center; }
-    .line-diff { text-align: end; }
-    .card-mode .line-row { grid-template-columns: 1fr; }
-    @media (max-width: 680px) {
-      .line-row { grid-template-columns: minmax(0, 1fr) minmax(90px, 110px); grid-template-areas: "info counted" "unit expected" "diff diff"; gap: 8px 12px; padding: 12px 0; }
+
+    .line-sku {
+      font-size: 0.78rem;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .line-meta {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      font-size: 0.76rem;
+      color: var(--smp-muted);
+    }
+
+    .line-loc {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--smp-text-secondary);
+    }
+
+    .line-reason {
+      color: var(--smp-muted);
+      font-style: italic;
+    }
+
+    .col-center,
+    .line-unit {
+      text-align: center;
+      font-size: 0.82rem;
+      color: var(--smp-text-secondary);
+    }
+
+    .col-num,
+    .line-expected,
+    .line-counted-value {
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+      font-size: 0.875rem;
+    }
+
+    .line-expected {
+      color: var(--smp-text-secondary);
+    }
+
+    .line-counted-value {
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+
+    .line-counted {
+      display: flex;
+      justify-content: flex-end;
+    }
+
+    .line-diff {
+      text-align: end;
+    }
+
+    .diff-pending {
+      color: var(--smp-muted);
+      font-size: 0.85rem;
+    }
+
+    .card-mode .line-row {
+      grid-template-columns: 1fr;
+    }
+
+    @media (max-width: 720px) {
+      .line-head {
+        display: none;
+      }
+
+      .line-row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "info counted"
+          "unit expected"
+          "diff diff";
+        gap: 8px 12px;
+        padding: 12px;
+      }
+
       .line-info { grid-area: info; }
       .line-unit { grid-area: unit; text-align: start; }
       .line-expected { grid-area: expected; text-align: end; }
-      .line-counted { grid-area: counted; justify-self: end; }
+      .line-counted, .line-counted-value { grid-area: counted; justify-self: end; text-align: end; }
       .line-diff { grid-area: diff; text-align: start; }
       .card-mode .line-row { grid-template-columns: 1fr; grid-template-areas: none; }
     }
@@ -95,6 +252,10 @@ export class InventoryLineTableComponent {
   @ViewChildren(InventoryCountInputComponent) countInputs!: QueryList<InventoryCountInputComponent>;
 
   readonly normalizeUnit = normalizeUnit;
+
+  hasVariance(line: InventorySessionLineResponse): boolean {
+    return line.countedQuantity !== null && line.countedQuantity !== line.expectedQuantity;
+  }
 
   countValue(line: InventorySessionLineResponse): number | null {
     return Object.prototype.hasOwnProperty.call(this.countValues, line.id)

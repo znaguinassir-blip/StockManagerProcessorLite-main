@@ -13,7 +13,6 @@ import { DashboardRepository } from '../../dashboard/data/dashboard.repository';
 import { DashboardActivity } from '../../dashboard/models/dashboard.model';
 import { InboxReadService } from '../../inbox/data/inbox-read.service';
 import { InboxEntry } from '../../inbox/inbox.model';
-import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 
 interface HubMetric {
   label: string;
@@ -51,7 +50,7 @@ interface EssentialIndicator {
   selector: 'app-workspace-hub-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, RouterLink, TranslatePipe, DatePipe, SmpButtonComponent],
+  imports: [CommonModule, RouterLink, TranslatePipe, DatePipe],
   template: `
     <div class="hub-page">
       <!-- 1. COMPACT ORIENTATION HEADER -->
@@ -74,12 +73,6 @@ interface EssentialIndicator {
         </div>
 
         <div class="hero-right">
-          <a smpButton variant="primary" size="sm" routerLink="/app/dashboard">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
-              <line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/>
-            </svg>
-            {{ 'welcome_bar.sc_dashboard' | translate }}
-          </a>
           <div class="hero-user" *ngIf="session.user() as user">
             <div class="user-avatar" aria-hidden="true">{{ userInitials(user.fullName) }}</div>
             <div class="user-meta">

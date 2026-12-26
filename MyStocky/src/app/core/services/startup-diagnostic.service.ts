@@ -7,6 +7,7 @@ export interface DiagnosticStep {
   label: string;
   state: DiagnosticState;
   message?: string;
+  detail?: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -21,9 +22,9 @@ export class StartupDiagnosticService {
     this.stepsSignal.set(steps);
   }
 
-  update(key: string, state: DiagnosticState, message?: string): void {
+  update(key: string, state: DiagnosticState, message?: string, detail?: string): void {
     this.stepsSignal.update(list =>
-      list.map(s => s.key === key ? { ...s, state, message } : s)
+      list.map(s => s.key === key ? { ...s, state, message, detail } : s)
     );
     if (state === 'FAILED') {
       this.completedSignal.set(true);

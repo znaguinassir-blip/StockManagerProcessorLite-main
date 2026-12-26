@@ -14,7 +14,7 @@ import { InventorySessionLineResponse } from '../../models/inventory-session-lin
         #inputEl
         type="number"
         [attr.aria-label]="line.label"
-        class="smp-input"
+        class="smp-input count-field"
         [placeholder]="line.expectedQuantity.toString()"
         [value]="value"
         (input)="onInput($event)"
@@ -25,9 +25,32 @@ import { InventorySessionLineResponse } from '../../models/inventory-session-lin
     </div>
   `,
   styles: [`
-    .count-input input {
-      width: 100px;
-      text-align: center;
+    .count-input {
+      display: inline-flex;
+      justify-content: flex-end;
+    }
+
+    .count-field {
+      box-sizing: border-box;
+      width: 104px;
+      height: 36px;
+      min-height: 36px;
+      padding: 4px 10px;
+      text-align: end;
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      font-size: 0.875rem;
+      border: 1px solid var(--smp-border);
+      border-radius: 6px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+
+    .count-field:focus {
+      outline: none;
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--smp-primary) 20%, transparent);
     }
   `],
 })

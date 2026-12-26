@@ -1,97 +1,234 @@
 import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { TranslatePipe } from '@ngx-translate/core';
 import { PrivacyPolicyLanguage, PrivacyPolicyService } from '../../../core/services/privacy-policy.service';
 import { TranslationService } from '../../../core/services/translation.service';
+import { APP_VERSION } from '../../../core/config/version';
+import { EntryControlsComponent } from '../../../shared/ui/entry-controls.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 
 @Component({
   selector: 'app-privacy-consent-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, EntryControlsComponent, SmpButtonComponent],
   template: `
-    <main class="consent-screen">
-      <section class="consent-card" role="dialog" aria-modal="true" aria-labelledby="privacy-title">
-        <header class="consent-header">
-          <div>
-            <p class="eyebrow">{{ 'privacy.eyebrow' | translate }}</p>
+    <div class="entry-shell">
+      <header class="entry-topbar">
+        <a class="brand-link" routerLink="/welcome">
+          <img src="assets/icone_512.webp" alt="SMP Lite" class="brand-mark" />
+          <span class="brand-name">SMP Lite</span>
+        </a>
+        <div class="topbar-end">
+          <app-entry-controls (languageChange)="onLanguageChange($event)" />
+        </div>
+      </header>
+
+      <main class="consent-main">
+        <section class="consent-card" aria-labelledby="privacy-title">
+          <div class="card-header">
+            <p class="eyebrow">
+              <span>{{ 'privacy.eyebrow' | translate }}</span>
+              <span aria-hidden="true">·</span>
+              <span>{{ 'privacy.revision' | translate }} {{ policy.revision() || '—' }}</span>
+            </p>
             <h1 id="privacy-title">{{ 'privacy.title' | translate }}</h1>
+            <p class="intro">{{ 'privacy.intro' | translate }}</p>
           </div>
-          <div class="language-switch" role="group" [attr.aria-label]="'privacy.language_label' | translate">
-            <button *ngFor="let item of languages" type="button" [class.active]="language() === item.code" (click)="changeLanguage(item.code)">
-              {{ item.label }}
-            </button>
+
+          <div class="policy-content" [attr.dir]="language() === 'ar' ? 'rtl' : 'ltr'" tabindex="0" [attr.aria-label]="'privacy.policy_text_label' | translate">
+            <pre *ngIf="policy.policyText(); else loading">{{ policy.policyText() }}</pre>
+            <ng-template #loading>
+              <p *ngIf="policy.loading(); else unavailable" role="status">{{ 'privacy.loading' | translate }}</p>
+            </ng-template>
+            <ng-template #unavailable>
+              <p role="alert">{{ 'privacy.load_error' | translate }}</p>
+            </ng-template>
           </div>
-        </header>
 
-        <p class="intro">{{ 'privacy.intro' | translate }}</p>
-        <p class="revision">{{ 'privacy.revision' | translate }}: {{ policy.revision() }}</p>
+          <p class="error-message" *ngIf="errorMessage()" role="alert">{{ errorMessage() }}</p>
 
-        <div class="policy-content" [attr.dir]="language() === 'ar' ? 'rtl' : 'ltr'" tabindex="0" [attr.aria-label]="'privacy.policy_text_label' | translate">
-          <pre *ngIf="policy.policyText(); else loading">{{ policy.policyText() }}</pre>
-          <ng-template #loading>
-            <p *ngIf="policy.loading(); else unavailable" role="status">{{ 'privacy.loading' | translate }}</p>
-          </ng-template>
-          <ng-template #unavailable>
-            <p role="alert">{{ 'privacy.load_error' | translate }}</p>
-          </ng-template>
-        </div>
+          <div class="consent-actions">
+            <label class="acceptance">
+              <input type="checkbox" [(ngModel)]="checked" [disabled]="policy.loading() || !policy.policyText()" />
+              <span>{{ 'privacy.accept_checkbox' | translate }}</span>
+            </label>
 
-        <p class="error-message" *ngIf="errorMessage()" role="alert">{{ errorMessage() }}</p>
-        <div class="consent-actions">
-          <label class="acceptance">
-            <input type="checkbox" [(ngModel)]="checked" [disabled]="policy.loading() || !policy.policyText()" />
-            <span>{{ 'privacy.accept_checkbox' | translate }}</span>
-          </label>
-          <div class="buttons">
-            <button class="secondary-button" type="button" (click)="closeApplication()">{{ 'privacy.exit' | translate }}</button>
-            <button class="primary-button" type="button" [disabled]="!canContinue()" (click)="continue()">
-              {{ policy.accepted() ? ('privacy.continue' | translate) : ('privacy.accept_button' | translate) }}
-            </button>
+            <div class="buttons">
+              <a smpButton variant="secondary" routerLink="/welcome">{{ 'entry.back_welcome' | translate }}</a>
+              <button smpButton variant="primary" type="button" [disabled]="!canContinue()" (click)="continue()">
+                {{ policy.accepted() ? ('privacy.continue' | translate) : ('privacy.accept_button' | translate) }}
+              </button>
+            </div>
           </div>
-        </div>
-      </section>
-    </main>
+        </section>
+      </main>
+
+      <footer class="entry-footer">
+        <span>{{ 'entry.brand_full' | translate }} · v{{ version }}</span>
+        <span>{{ 'entry.local_mode' | translate }}</span>
+      </footer>
+    </div>
   `,
   styles: [`
-    :host { display:block; min-height:100dvh; }
-    .consent-screen { min-height:100dvh; display:grid; place-items:center; padding:24px; background:var(--smp-bg,#f8fafc); color:var(--smp-text,#1e293b); }
-    .consent-card { width:min(920px,100%); max-height:calc(100dvh - 48px); display:flex; flex-direction:column; gap:16px; padding:clamp(20px,4vw,36px); border:1px solid var(--smp-border,#e2e8f0); border-radius:24px; background:var(--smp-surface,#fff); box-shadow:0 24px 70px rgba(15,23,42,.14); }
-    .consent-header { display:flex; justify-content:space-between; align-items:flex-start; gap:16px; }
-    .eyebrow { margin:0 0 6px; color:var(--smp-primary,#1d4ed8); font-size:.78rem; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
-    h1 { margin:0; font-size:clamp(1.35rem,3vw,2rem); }
-    .intro { margin:0; line-height:1.55; color:var(--smp-muted,#64748b); }
-    .revision { margin:0; font-size:.82rem; color:var(--smp-muted,#64748b); }
-    .policy-content { min-height:180px; overflow:auto; border:1px solid var(--smp-border,#e2e8f0); border-radius:14px; padding:16px; background:var(--smp-surface-soft,#f8fafc); }
-    pre { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; line-height:1.65; }
-    .language-switch,.buttons { display:flex; gap:8px; flex-wrap:wrap; }
-    .language-switch button,.primary-button,.secondary-button { min-height:42px; padding:9px 14px; border:1px solid var(--smp-border,#cbd5e1); border-radius:10px; background:var(--smp-surface,#fff); color:inherit; font:inherit; font-weight:700; cursor:pointer; }
-    .language-switch button.active { border-color:var(--smp-primary,#1d4ed8); color:var(--smp-primary,#1d4ed8); }
-    .primary-button { border-color:var(--smp-primary,#1d4ed8); background:var(--smp-primary,#1d4ed8); color:#fff; }
-    button:disabled { cursor:not-allowed; opacity:.55; }
-    .consent-actions { display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap; }
-    .acceptance { display:flex; align-items:flex-start; gap:10px; line-height:1.5; cursor:pointer; }
-    .acceptance input { width:18px; height:18px; margin-top:2px; accent-color:var(--smp-primary,#1d4ed8); }
-    .error-message { margin:0; color:var(--smp-danger,#b91c1c); overflow-wrap:anywhere; }
-    @media(max-width:640px) { .consent-screen { padding:12px; } .consent-card { max-height:calc(100dvh - 24px); padding:18px; border-radius:16px; } .consent-header { flex-direction:column; } .consent-actions,.buttons { width:100%; } .buttons button { flex:1; } }
+    :host { display: block; min-height: 100dvh; }
+    .entry-shell {
+      min-height: 100dvh;
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      background: var(--smp-bg);
+      color: var(--smp-text);
+      font-family: var(--smp-font-family);
+    }
+    .entry-topbar {
+      height: 64px;
+      padding: 0 clamp(20px, 4vw, 48px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      border-bottom: 1px solid var(--smp-border);
+      background: var(--smp-surface);
+    }
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--smp-text);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .brand-mark { width: 30px; height: 30px; object-fit: contain; }
+    .brand-name { font-size: 1rem; font-weight: 700; letter-spacing: -0.02em; }
+    .topbar-end { display: flex; align-items: center; gap: 12px; flex-shrink: 0; }
+
+    .consent-main {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: clamp(24px, 4vw, 48px) clamp(20px, 4vw, 48px);
+    }
+    .consent-card {
+      width: min(820px, 100%);
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      padding: clamp(24px, 3.5vw, 36px);
+      border: 1px solid var(--smp-border);
+      border-radius: 14px;
+      background: var(--smp-surface);
+    }
+    .card-header { display: flex; flex-direction: column; gap: 8px; }
+    .eyebrow {
+      margin: 0;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--smp-text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      color: var(--smp-text);
+    }
+    .intro {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.55;
+      color: var(--smp-text-secondary);
+    }
+    .policy-content {
+      min-height: 190px;
+      max-height: 44dvh;
+      overflow: auto;
+      border: 1px solid var(--smp-border);
+      border-radius: 10px;
+      padding: 18px 20px;
+      background: var(--smp-surface-soft);
+      color: var(--smp-text);
+    }
+    pre {
+      margin: 0;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: inherit;
+      font-size: 0.9rem;
+      line-height: 1.65;
+    }
+    .consent-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      flex-wrap: wrap;
+      padding-top: 6px;
+      border-top: 1px solid var(--smp-border-soft);
+    }
+    .acceptance {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 0.88rem;
+      line-height: 1.45;
+      cursor: pointer;
+      color: var(--smp-text);
+    }
+    .acceptance input {
+      width: 18px;
+      height: 18px;
+      accent-color: var(--smp-primary);
+      flex-shrink: 0;
+    }
+    .buttons { display: flex; gap: 10px; flex-wrap: wrap; }
+    .error-message {
+      margin: 0;
+      padding: 10px 12px;
+      border: 1px solid var(--smp-danger-border);
+      border-radius: 8px;
+      background: var(--smp-danger-soft);
+      color: var(--smp-danger);
+      font-size: 0.84rem;
+      font-weight: 600;
+    }
+    .entry-footer {
+      height: 52px;
+      padding: 0 clamp(20px, 4vw, 48px);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-top: 1px solid var(--smp-border);
+      font-size: 0.78rem;
+      color: var(--smp-text-tertiary);
+      font-variant-numeric: tabular-nums;
+    }
+    @media (max-width: 640px) {
+      .consent-actions, .buttons { width: 100%; }
+      .buttons > * { flex: 1; }
+      .entry-footer { flex-direction: column; height: auto; padding: 14px 20px; }
+    }
   `],
 })
 export class PrivacyConsentPage {
+  readonly version = APP_VERSION;
   readonly policy = inject(PrivacyPolicyService);
-  readonly language = signal<PrivacyPolicyLanguage>(inject(TranslationService).getCurrentLanguage());
-  readonly languages: readonly { code: PrivacyPolicyLanguage; label: string }[] = [
-    { code: 'fr', label: 'FR' },
-    { code: 'en', label: 'EN' },
-    { code: 'ar', label: 'AR' },
-  ];
   readonly errorMessage = signal('');
   checked = false;
 
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   private readonly translations = inject(TranslationService);
+
+  language = () => this.translations.getCurrentLanguage() as PrivacyPolicyLanguage;
 
   constructor() {
     void this.loadPolicy();
@@ -107,10 +244,10 @@ export class PrivacyConsentPage {
     }
   }
 
-  changeLanguage(language: PrivacyPolicyLanguage): void {
-    this.language.set(language);
-    this.translations.setLanguage(language);
-    this.policy.setLanguage(language);
+  onLanguageChange(language: string): void {
+    if (language === 'fr' || language === 'en' || language === 'ar') {
+      this.policy.setLanguage(language);
+    }
   }
 
   canContinue(): boolean {
@@ -126,10 +263,6 @@ export class PrivacyConsentPage {
     } catch (error) {
       this.errorMessage.set(error instanceof Error ? error.message : String(error));
     }
-  }
-
-  closeApplication(): void {
-    window.close();
   }
 
   private returnUrl(): string {

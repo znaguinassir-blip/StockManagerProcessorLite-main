@@ -48,6 +48,8 @@ export interface SetupStatusResponse {
   fiscalCountry?: string;
   currency?: string;
   defaultTaxRate?: number;
+  companyName?: string;
+  previewMode?: boolean;
 }
 
 export interface CompanySetupResponse {

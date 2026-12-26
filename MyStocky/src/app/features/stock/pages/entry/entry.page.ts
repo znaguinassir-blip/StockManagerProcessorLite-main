@@ -34,6 +34,7 @@ import { AppFormActionsComponent } from '../../../../shared/ui/app-form-actions.
 import { AppValidationSummaryComponent } from '../../../../shared/ui/app-validation-summary.component';
 import { SmpFieldComponent } from '../../../../shared/ui/smp-field.component';
 import { SmpButtonComponent } from '../../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../../shared/ui/smp-icon.component';
 import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/form-error.mapper';
 
 @Component({
@@ -45,7 +46,7 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
     PageHeaderComponent, ErrorStateComponent, SkeletonListComponent,
     StockResumeComponent, EmptyStateComponent, ProductSelectorComponent,
     ConfirmModalComponent, LocationSelectorComponent, AppQuantityFieldComponent,
-    AppFormActionsComponent, AppValidationSummaryComponent, SmpFieldComponent, SmpButtonComponent,
+    AppFormActionsComponent, AppValidationSummaryComponent, SmpFieldComponent, SmpButtonComponent, SmpIconComponent,
   ],
   template: `
     <app-page-header
@@ -53,11 +54,17 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
       [title]="modeLabel()"
       [description]="modeDesc()"
     >
-      <a class="smp-action-outline smp-action-sm" routerLink="/app/stock/audit">
-        {{ 'stock_audit.title' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/exit">
+        <smp-icon name="package-minus" size="xs" />
+        <span>{{ 'stock.movement.exit.title' | translate }}</span>
       </a>
-      <a class="smp-action-secondary smp-action-sm" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
-        {{ 'stock.movement.entry.back_to_product' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/audit">
+        <smp-icon name="history" size="xs" />
+        <span>{{ 'stock_audit.title' | translate }}</span>
+      </a>
+      <a smpButton variant="secondary" size="sm" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
+        <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+        <span>{{ 'stock.movement.entry.back_to_product' | translate }}</span>
       </a>
     </app-page-header>
 
@@ -117,7 +124,7 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
           </div>
 
           <div class="stock-current" [class.stock-zero]="stockBefore() <= 0">
-            <span class="smp-pill">{{ 'stock.movement.entry.current_stock' | translate }}</span>
+            <span class="stock-current-label">{{ 'stock.movement.entry.current_stock' | translate }}</span>
             <span class="stock-big">{{ stockBeforeDisplay() }} {{ selectedUnitLabel() }}</span>
           </div>
           <small class="smp-hint" role="alert" *ngIf="unitConversionUnavailable()">
@@ -139,8 +146,9 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
             [title]="'stock.movement.entry.no_location_title' | translate"
             [description]="'stock.movement.entry.no_location_desc' | translate"
           >
-            <a class="smp-action-secondary" routerLink="/app/stock/locations">
-              {{ 'stock.movement.entry.create_location' | translate }}
+            <a smpButton variant="secondary" size="sm" routerLink="/app/stock/locations">
+              <smp-icon name="warehouse" size="xs" />
+              <span>{{ 'stock.movement.entry.create_location' | translate }}</span>
             </a>
           </app-empty-state>
 

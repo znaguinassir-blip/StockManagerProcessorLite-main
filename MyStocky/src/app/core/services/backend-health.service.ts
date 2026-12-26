@@ -11,7 +11,10 @@ export interface BackendHealthStatus {
   apiBaseUrl: string;
   latencyMs?: number;
   setupRequired?: boolean;
+  completed?: boolean;
   adminExists?: boolean;
+  companyName?: string;
+  previewMode?: boolean;
   message: string;
 }
 
@@ -28,13 +31,20 @@ export class BackendHealthService {
   readonly isInitializing = computed(() => this.stateSignal() === 'INITIALIZING');
   readonly apiBaseUrl = this.localConfig.apiBaseUrl;
 
-  // Legacy full status — updated only by explicit check() (test connection in settings)
+  // Legacy full status — updated only by explicit check() (startup & test connection in settings)
   private readonly statusSignal = signal<BackendHealthStatus>({
     state: 'UNKNOWN',
     apiBaseUrl: this.localConfig.apiBaseUrl(),
     message: 'Backend diagnosis not started.',
   });
   readonly status = this.statusSignal.asReadonly();
+  readonly companyName = computed(() => this.statusSignal().companyName || '');
+  readonly previewMode = computed(() => this.statusSignal().previewMode === true);
+  readonly setupRequired = computed(() => {
+    const s = this.statusSignal();
+    if (s.state === 'UNKNOWN' || s.state === 'FAILED') return null;
+    return Boolean(s.setupRequired || s.completed === false);
+  });
 
   updatePhase(phase: string): void {
     switch (phase) {
@@ -57,15 +67,23 @@ export class BackendHealthService {
 
     return this.http.get<SetupStatusResponse>(`${apiBaseUrl}/setup/status`).pipe(
       map((response) => {
-        this.stateSignal.set(response.state === 'READY' ? 'READY' : 'INITIALIZING');
+        const ready = response.state === 'READY' || response.setupRequired === true;
+        this.stateSignal.set(ready ? 'READY' : 'INITIALIZING');
+        const companyName = response.companyName?.trim() || undefined;
+        if (companyName) {
+          try { localStorage.setItem('smp.welcome.company', companyName); } catch { /* ignore */ }
+        }
         const status: BackendHealthStatus = {
           state: response.state ?? 'READY',
           apiBaseUrl,
           latencyMs: Math.round(performance.now() - startedAt),
           setupRequired: response.setupRequired,
+          completed: response.completed,
           adminExists: response.adminExists,
+          companyName,
+          previewMode: response.previewMode === true,
           message: response.setupRequired
-            ? 'Backend reachable, proprietary setup required.'
+            ? 'Backend reachable, initial setup required.'
             : 'Backend reachable and already configured.',
         };
         this.statusSignal.set(status);
@@ -77,7 +95,7 @@ export class BackendHealthService {
           state: 'FAILED',
           apiBaseUrl,
           latencyMs: Math.round(performance.now() - startedAt),
-          message: 'Backend unreachable. Check IP, port, HTTPS and local certificate.',
+          message: 'Backend unreachable. Check server status and network configuration.',
         };
         this.statusSignal.set(status);
         return of(status);

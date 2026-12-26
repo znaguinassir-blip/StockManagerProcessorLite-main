@@ -684,7 +684,6 @@ export class EnterpriseConfigPage implements OnInit {
 
   readonly systemLinks: DomainLinkCard[] = [
     { titleKey: 'workspaces.enterpriseConfig.lnk_backups_t', descKey: 'workspaces.enterpriseConfig.lnk_backups_d', route: '/app/data-exchange/backups' },
-    { titleKey: 'workspaces.enterpriseConfig.lnk_database_t', descKey: 'workspaces.enterpriseConfig.lnk_database_d', route: '/app/data-exchange/database' },
     { titleKey: 'workspaces.enterpriseConfig.lnk_health_t', descKey: 'workspaces.enterpriseConfig.lnk_health_d', route: '/app/admin/health' },
     { titleKey: 'workspaces.enterpriseConfig.lnk_sys_t', descKey: 'workspaces.enterpriseConfig.lnk_sys_d', route: '/app/settings/system' },
     { titleKey: 'workspaces.enterpriseConfig.lnk_diag_t', descKey: 'workspaces.enterpriseConfig.lnk_diag_d', route: '/app/admin/diagnostic' },

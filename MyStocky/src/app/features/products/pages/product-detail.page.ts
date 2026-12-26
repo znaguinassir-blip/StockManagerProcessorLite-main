@@ -19,6 +19,7 @@ import { ProductHeaderComponent } from '../components/product-header.component';
 import { ProductUnitSectionComponent } from '../components/product-unit-section.component';
 import { ProductImageManagerComponent } from '../components/product-image-manager.component';
 import { ConfirmModalComponent } from '../../../shared/ui/confirm-modal.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../../../shared/utils/product-utils';
 
 @Component({
@@ -30,18 +31,18 @@ import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../..
     PageHeaderComponent, ErrorStateComponent, SkeletonListComponent,
     PriceDisplayComponent, EmptyStateComponent,
     StockMovementTimelineComponent, ProductHeaderComponent,
-    ProductUnitSectionComponent, ProductImageManagerComponent, ConfirmModalComponent],
+    ProductUnitSectionComponent, ProductImageManagerComponent, ConfirmModalComponent, SmpButtonComponent],
   template: `
     <app-page-header
       [eyebrow]="'products.detail.eyebrow' | translate"
       [title]="(detailStore.product()?.designation ?? ('products.detail.title_fallback' | translate))"
       [description]="detailDescription()"
     >
-      <a class="smp-action-secondary" routerLink="/app/products">{{ 'products.detail.back_to_catalog' | translate }}</a>
-      <a class="smp-action-primary" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'edit']">{{ 'products.edit.edit_btn' | translate }}</a>
-      <a class="smp-action-secondary" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'pricing']">{{ 'products.detail.pricing_btn' | translate }}</a>
-      <a class="smp-action-secondary" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'units']">{{ 'products.detail.units_btn' | translate }}</a>
-      <button class="smp-action-danger" type="button" *ngIf="isAdmin() && detailStore.product()?.active !== false" [disabled]="archiving()" (click)="archiveProduct(detailStore.product()!)">{{ 'products.detail.archive_btn' | translate }}</button>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products">{{ 'products.detail.back_to_catalog' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'pricing']">{{ 'products.detail.pricing_btn' | translate }}</a>
+      <a smpButton variant="secondary" size="sm" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'units']">{{ 'products.detail.units_btn' | translate }}</a>
+      <button smpButton variant="danger" size="sm" type="button" *ngIf="isAdmin() && detailStore.product()?.active !== false" [disabled]="archiving()" (click)="archiveProduct(detailStore.product()!)">{{ 'products.detail.archive_btn' | translate }}</button>
+      <a smpButton variant="primary" size="sm" *ngIf="isAdmin() && detailStore.product()" [routerLink]="['/app/products', detailStore.product()?.id, 'edit']">{{ 'products.edit.edit_btn' | translate }}</a>
     </app-page-header>
 
     <app-skeleton-list *ngIf="detailStore.loading()" [rows]="5" />
@@ -52,7 +53,7 @@ import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../..
       [title]="'products.detail.not_found_title' | translate"
       [description]="'products.detail.not_found_desc' | translate"
     />
-    <a class="smp-action-secondary" *ngIf="missingProductId && !detailStore.loading()" routerLink="/app/products">{{ 'products.detail.back_to_catalog' | translate }}</a>
+    <a smpButton variant="secondary" size="sm" *ngIf="missingProductId && !detailStore.loading()" routerLink="/app/products">{{ 'products.detail.back_to_catalog' | translate }}</a>
 
     <app-error-state
       *ngIf="!detailStore.loading() && detailStore.error()"
@@ -196,7 +197,7 @@ import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../..
       <section class="detail-card" *ngIf="activeSection() === 'pricing'">
         <div class="card-head-row">
           <h3>{{ 'products.detail.pricing_label' | translate }}</h3>
-          <a class="smp-action-secondary btn-xs" *ngIf="isAdmin()" [routerLink]="['/app/products', current.id, 'pricing']">{{ 'products.detail.pricing_btn' | translate }}</a>
+          <a smpButton variant="secondary" size="sm" *ngIf="isAdmin()" [routerLink]="['/app/products', current.id, 'pricing']">{{ 'products.detail.pricing_btn' | translate }}</a>
         </div>
         <div class="detail-grid">
           <div *ngIf="isAdmin()">
@@ -237,7 +238,10 @@ import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../..
         <div class="card-head-row">
           <h3>{{ 'products.detail.movements_label' | translate }}</h3>
           <a
-            class="smp-action-secondary btn-xs timeline-link"
+            smpButton
+            variant="secondary"
+            size="sm"
+            class="timeline-link"
             [routerLink]="['/app/causal/timeline']"
             [queryParams]="{ productId: detailStore.product()?.id }"
           >{{ 'causal.timeline.title' | translate }}</a>
@@ -276,50 +280,52 @@ import { invoiceRoute, normalizedMovementType, unitLabel, toUiUnit } from '../..
   styles: [`
     .detail-tabs {
       position: sticky; top: 0; z-index: 20;
-      display: flex; gap: 6px; overflow-x: auto;
-      padding: 8px 10px; margin: 14px 0;
-      background: var(--smp-surface); border: 1px solid var(--smp-border); border-radius: 10px;
-      box-shadow: var(--smp-shadow-soft);
+      display: flex; gap: 4px; overflow-x: auto;
+      padding: 6px; margin: 14px 0;
+      background: var(--smp-surface); border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md);
     }
     .detail-tabs button {
-      flex: 0 0 auto; padding: 6px 12px; border-radius: 7px;
+      flex: 0 0 auto; height: 32px; padding: 0 12px; border-radius: var(--smp-radius-sm);
       border: 1px solid transparent; background: transparent;
-      color: var(--smp-muted); font-size: 0.78rem; font-weight: 750; cursor: pointer; white-space: nowrap;
+      color: var(--smp-muted); font-size: 0.78rem; font-weight: 600; cursor: pointer; white-space: nowrap;
+      transition: background 140ms ease, color 140ms ease;
     }
     .detail-tabs button:hover { background: var(--smp-surface-soft); color: var(--smp-text); }
-    .detail-tabs button.active { background: var(--smp-primary-soft); color: var(--smp-primary); border-color: var(--smp-primary-soft); }
-    .detail-card { background:var(--smp-surface); border:1px solid var(--smp-border-soft); border-radius:12px; padding:var(--smp-space-4) var(--smp-space-5); margin-bottom:20px }
-    .detail-card h3 { font-size:var(--smp-text-md); font-weight:800; margin:0 0 var(--smp-space-3) 0; color:var(--smp-primary) }
-    .card-head-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:var(--smp-space-3); }
-    .card-head-row h3 { margin:0; }
+    .detail-tabs button.active { background: var(--smp-primary-soft); color: var(--smp-primary); }
+    .detail-card { background:var(--smp-surface); border:1px solid var(--smp-border); border-radius:var(--smp-radius-md); padding:16px 18px; margin-bottom:14px }
+    .detail-card h3 { font-size:var(--smp-text-md, 0.96rem); font-weight:700; margin:0 0 12px 0; color:var(--smp-text); padding-bottom:10px; border-bottom:1px solid var(--smp-border-soft); }
+    .card-head-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:12px; padding-bottom:10px; border-bottom:1px solid var(--smp-border-soft); }
+    .card-head-row h3 { margin:0; padding-bottom:0; border-bottom:none; }
     .section-spacer { margin-top:20px !important; }
-    .detail-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:var(--smp-space-3) }
-    .detail-grid div { display:flex; flex-direction:column; gap:2px }
+    .detail-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px 16px }
+    .detail-grid div { display:flex; flex-direction:column; gap:3px }
     .detail-grid .span-2 { grid-column: 1 / -1; }
-    .detail-grid strong { font-size:var(--smp-text-xs); color:var(--smp-muted); text-transform:uppercase; letter-spacing:.5px }
-    .detail-grid span, .detail-grid app-price-display { font-size:var(--smp-text-md); font-weight:600 }
+    .detail-grid strong { font-size:0.72rem; font-weight:600; color:var(--smp-muted) }
+    .detail-grid span, .detail-grid app-price-display { font-size:var(--smp-text-sm, 0.875rem); font-weight:600; color:var(--smp-text) }
     .inline-link { color:var(--smp-primary); text-decoration:none; }
     .inline-link:hover { text-decoration:underline; }
     .mono-val { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
-    .structured-list { display:grid; gap:8px; margin-top:12px; }
-    .structured-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; border:1px solid var(--smp-border); border-radius:9px; background:var(--smp-surface-soft); }
-    .type-pill { padding:2px 8px; border-radius:6px; background:var(--smp-primary-soft); color:var(--smp-primary); font-size:0.7rem; font-weight:800; text-transform:uppercase; }
-    .primary-pill { padding:2px 8px; border-radius:999px; background:var(--smp-success-soft); color:var(--smp-success); font-size:0.68rem; font-weight:800; }
-    .qty-pill { padding:2px 10px; border-radius:999px; background:var(--smp-surface); border:1px solid var(--smp-border); font-size:0.84rem; font-variant-numeric:tabular-nums; }
+    .structured-list { display:grid; gap:0; margin-top:10px; border:1px solid var(--smp-border); border-radius:var(--smp-radius-sm); overflow:hidden; }
+    .structured-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:10px 12px; border-bottom:1px solid var(--smp-border-soft); background:var(--smp-surface); }
+    .structured-row:last-child { border-bottom:none; }
+    .structured-row:hover { background:var(--smp-surface-soft); }
+    .type-pill { font-size:0.72rem; font-weight:700; color:var(--smp-primary); }
+    .primary-pill { font-size:0.72rem; font-weight:600; color:var(--smp-success-deep, var(--smp-success)); }
+    .qty-pill { font-size:0.84rem; font-weight:700; font-variant-numeric:tabular-nums; color:var(--smp-text); }
     .muted-text { color:var(--smp-muted); font-size:0.78rem; }
     .sup-right { display:flex; align-items:center; gap:12px; font-variant-numeric:tabular-nums; }
     .chip-strip { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:14px; }
-    .strip-label { font-size:var(--smp-text-xs); color:var(--smp-muted); text-transform:uppercase; }
+    .strip-label { font-size:0.72rem; font-weight:600; color:var(--smp-muted); }
     .loc-group { margin-top:12px; }
-    .loc-heading { margin:0 0 6px; font-size:0.82rem; font-weight:800; color:var(--smp-text); }
-    .empty-inline { margin:12px 0 0; color:var(--smp-muted); font-size:0.82rem; padding:14px; border:1px dashed var(--smp-border); border-radius:9px; text-align:center; }
-    .image-panel { display:block; margin-bottom:24px }
-    .traceability-section { margin-bottom:24px }
+    .loc-heading { margin:0 0 6px; font-size:0.82rem; font-weight:600; color:var(--smp-text); }
+    .empty-inline { margin:12px 0 0; color:var(--smp-muted); font-size:0.82rem; padding:16px; border:1px dashed var(--smp-border); border-radius:var(--smp-radius-sm); text-align:center; }
+    .image-panel { display:block; margin-bottom:20px }
+    .traceability-section { margin-bottom:20px }
     .timeline-link { margin-bottom:0 }
-    .trace-grid { display:flex; gap:24px; margin-bottom:16px }
+    .trace-grid { display:flex; gap:28px; margin-bottom:16px; flex-wrap:wrap; }
     .trace-stat { display:flex; flex-direction:column; gap:2px }
-    .trace-stat strong { font-size:var(--smp-text-xs); color:var(--smp-muted); text-transform:uppercase }
-    .trace-stat span { font-size:var(--smp-text-lg); font-weight:800 }
+    .trace-stat strong { font-size:0.72rem; font-weight:600; color:var(--smp-muted) }
+    .trace-stat span { font-size:1.25rem; font-weight:700; font-variant-numeric:tabular-nums; color:var(--smp-text) }
     .fullscreen-overlay { position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,.85); display:flex; align-items:center; justify-content:center; z-index:9999; cursor:pointer }
     .fullscreen-image { max-width:90vw; max-height:90vh; object-fit:contain; border-radius:8px }
     @media(max-width:760px){

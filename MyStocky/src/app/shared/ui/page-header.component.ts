@@ -1,4 +1,4 @@
-﻿import { CommonModule } from '@angular/common';
+import { CommonModule } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
 @Component({
@@ -9,10 +9,10 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   template: `
     <section class="page-header">
       <div class="copy">
-        <span class="smp-pill" *ngIf="eyebrow">{{ eyebrow }}</span>
-        <h2 class="smp-section-title">{{ title }}</h2>
-        <h3 class="smp-section-subtitle" *ngIf="subtitle">{{ subtitle }}</h3>
-        <p class="smp-muted" *ngIf="description">{{ description }}</p>
+        <span class="header-eyebrow" *ngIf="eyebrow">{{ eyebrow }}</span>
+        <h2 class="header-title">{{ title }}</h2>
+        <h3 class="header-subtitle" *ngIf="subtitle">{{ subtitle }}</h3>
+        <p class="header-desc" *ngIf="description">{{ description }}</p>
       </div>
       <div class="actions" *ngIf="hasActions">
         <ng-content />
@@ -21,13 +21,61 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   `,
   styles: [
     `
-      .page-header { position:relative; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:12px; padding:12px 14px; border:1px solid var(--smp-role-border,var(--smp-border)); border-radius:var(--smp-radius-md); background:var(--smp-surface-raised); background-image:var(--smp-role-gradient); box-shadow:var(--smp-shadow-soft); overflow:hidden; }
-      .page-header::before { content:''; position:absolute; inset-inline-start:0; top:12px; bottom:12px; width:3px; border-radius:999px; background:var(--smp-role-accent,var(--smp-primary)); }
-      .copy { display: grid; gap: var(--smp-space-2); }
-      .smp-section-subtitle { margin: -2px 0 2px; font-size: var(--smp-text-lg); color: var(--smp-primary); font-weight: 700; letter-spacing: -0.02em; }
-      p { margin: 0; max-width: 780px; font-size: var(--smp-density-text-body); line-height: 1.45; }
-      .actions { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
-      @media (max-width: 820px) { .page-header { display: grid; } .actions { justify-content: flex-start; } }
+      .page-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 16px;
+        margin-bottom: 14px;
+        padding: 14px 16px;
+        border: 1px solid var(--smp-border);
+        border-radius: var(--smp-radius-md);
+        background: var(--smp-surface);
+      }
+      .copy {
+        display: grid;
+        gap: 3px;
+        min-width: 0;
+      }
+      .header-eyebrow {
+        color: var(--smp-muted);
+        font-size: 0.72rem;
+        font-weight: 600;
+        line-height: 1.25;
+      }
+      .header-title {
+        margin: 0;
+        font-size: clamp(1.12rem, 1.5vw, 1.32rem);
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        line-height: 1.25;
+        color: var(--smp-text);
+      }
+      .header-subtitle {
+        margin: 0;
+        font-size: var(--smp-text-md, 0.96rem);
+        color: var(--smp-text-secondary);
+        font-weight: 600;
+      }
+      .header-desc {
+        margin: 2px 0 0;
+        max-width: 72ch;
+        color: var(--smp-muted);
+        font-size: var(--smp-text-sm, 0.84rem);
+        line-height: 1.45;
+      }
+      .actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+      @media (max-width: 820px) {
+        .page-header { display: grid; gap: 12px; }
+        .actions { justify-content: flex-start; }
+      }
     `,
   ],
 })

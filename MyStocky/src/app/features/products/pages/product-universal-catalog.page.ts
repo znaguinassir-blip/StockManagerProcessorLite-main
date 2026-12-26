@@ -1,7 +1,8 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
 import {
   AttributeDefinition,
@@ -9,17 +10,35 @@ import {
   EnterpriseConfigService,
   EnterpriseProfileKey,
   ProductReferenceEntry,
+  UniversalProductExtension,
   UniversalProductRecord,
 } from '../../../core/services/enterprise-config.service';
 import { SmpDetailPanelComponent, SmpFilterBarComponent, SmpFilterOption } from '../../../design-system';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
+import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { ProductImageCarouselComponent } from '../components/product-image-carousel.component';
 
 type DetailTab = 'overview' | 'references' | 'attributes' | 'compatibility';
+type SpecFilter = 'ALL' | 'REFS' | 'ATTRS' | 'COMPAT';
 
 const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'INDUSTRIAL', 'CONSTRUCTION'];
+
+const EMPTY_EXTENSION: UniversalProductExtension = {
+  brandId: null,
+  brandName: null,
+  brandCode: null,
+  sectors: [],
+  references: [],
+  referenceCount: 0,
+  primaryReference: null,
+  technicalAttributes: [],
+  attributeMap: {},
+  attributeCount: 0,
+  compatibilities: [],
+  compatibilityCount: 0,
+};
 
 @Component({
   selector: 'app-product-universal-catalog-page',
@@ -33,6 +52,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
     PageHeaderComponent,
     SmpFilterBarComponent,
     SmpDetailPanelComponent,
+    SmpButtonComponent,
     EmptyStateComponent,
     SkeletonListComponent,
     ProductImageCarouselComponent,
@@ -43,36 +63,53 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
       [title]="'workspaces.universalCatalog.title' | translate"
       [description]="'workspaces.universalCatalog.desc' | translate"
     >
-      <a class="smp-action-secondary" *ngIf="config.hasModule('BRANDS_AND_REFERENCES')" routerLink="/app/products/brands">
+      <a
+        *ngIf="config.hasModule('BRANDS_AND_REFERENCES')"
+        smpButton
+        variant="secondary"
+        size="sm"
+        routerLink="/app/products/brands"
+      >
         {{ 'workspaces.stock.nav.brands' | translate }}
       </a>
-      <a class="smp-action-secondary" routerLink="/app/products/composition">
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products/composition">
         {{ 'workspaces.stock.nav.composition' | translate }}
-      </a>
-      <a class="smp-action-primary" *ngIf="config.hasPermission('config.manage')" routerLink="/app/entreprise/configuration">
-        {{ 'workspaces.entreprise.nav.platformConfig' | translate }}
       </a>
     </app-page-header>
 
-    <section class="uc-kpi-grid">
-      <article class="uc-kpi">
-        <span>{{ 'workspaces.universalCatalog.kpi_products' | translate }}</span>
-        <strong>{{ products().length }}</strong>
+    <!-- ROLE CLARIFICATION NOTICE -->
+    <section class="concept-banner" role="note">
+      <div class="concept-icon" aria-hidden="true">i</div>
+      <div class="concept-copy">
+        <strong>{{ 'workspaces.universalCatalog.concept_title' | translate }}</strong>
+        <span>{{ 'workspaces.universalCatalog.concept_desc' | translate }}</span>
+      </div>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/products">
+        {{ 'workspaces.universalCatalog.concept_link' | translate }}
+      </a>
+    </section>
+
+    <!-- UNIFIED HAIRLINE KPI STRIP -->
+    <section class="kpi-strip">
+      <article class="kpi-tile">
+        <span class="kpi-label">{{ 'workspaces.universalCatalog.kpi_products' | translate }}</span>
+        <strong class="kpi-value tabular">{{ filteredProducts().length }}</strong>
       </article>
-      <article class="uc-kpi">
-        <span>{{ 'workspaces.universalCatalog.kpi_references' | translate }}</span>
-        <strong>{{ totalReferences() }}</strong>
+      <article class="kpi-tile">
+        <span class="kpi-label">{{ 'workspaces.universalCatalog.kpi_references' | translate }}</span>
+        <strong class="kpi-value tabular">{{ totalReferences() }}</strong>
       </article>
-      <article class="uc-kpi">
-        <span>{{ 'workspaces.universalCatalog.kpi_attributes' | translate }}</span>
-        <strong>{{ totalAttributes() }}</strong>
+      <article class="kpi-tile">
+        <span class="kpi-label">{{ 'workspaces.universalCatalog.kpi_attributes' | translate }}</span>
+        <strong class="kpi-value tabular">{{ totalAttributes() }}</strong>
       </article>
-      <article class="uc-kpi accent">
-        <span>{{ 'workspaces.universalCatalog.kpi_profiles' | translate }}</span>
-        <strong>{{ config.activeProfiles().length }} / 4</strong>
+      <article class="kpi-tile tone-primary">
+        <span class="kpi-label">{{ 'workspaces.universalCatalog.kpi_profiles' | translate }}</span>
+        <strong class="kpi-value tabular">{{ config.activeProfiles().length }} / 4</strong>
       </article>
     </section>
 
+    <!-- MULTICRITERIA FILTER BAR -->
     <app-smp-filter-bar
       [search]="search()"
       [placeholder]="'workspaces.universalCatalog.search_placeholder' | translate"
@@ -84,7 +121,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
     >
       <select
         filterBarActions
-        class="brand-select"
+        class="toolbar-select"
         [ngModel]="brandFilter()"
         (ngModelChange)="onBrandFilter($event)"
         [attr.aria-label]="'workspaces.universalCatalog.col_brand' | translate"
@@ -92,25 +129,37 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
         <option value="ALL">{{ 'workspaces.universalCatalog.all_brands' | translate }}</option>
         <option *ngFor="let b of brands()" [value]="b.id">{{ b.name }}</option>
       </select>
+      <select
+        filterBarActions
+        class="toolbar-select"
+        [ngModel]="specFilter()"
+        (ngModelChange)="specFilter.set($event)"
+        [attr.aria-label]="'workspaces.universalCatalog.col_specs' | translate"
+      >
+        <option value="ALL">{{ 'workspaces.universalCatalog.filter_all_specs' | translate }}</option>
+        <option value="REFS">{{ 'workspaces.universalCatalog.filter_with_refs' | translate }}</option>
+        <option value="ATTRS">{{ 'workspaces.universalCatalog.filter_with_attrs' | translate }}</option>
+        <option value="COMPAT">{{ 'workspaces.universalCatalog.filter_with_compat' | translate }}</option>
+      </select>
     </app-smp-filter-bar>
 
     <app-skeleton-list *ngIf="loading()" [rows]="6" />
 
-    <section class="uc-table-wrap" *ngIf="!loading() && products().length">
+    <!-- TECHNICAL REFERENCE TABLE -->
+    <section class="uc-table-wrap" *ngIf="!loading() && filteredProducts().length">
       <div class="uc-row head">
         <span>{{ 'workspaces.universalCatalog.col_product' | translate }}</span>
+        <span>{{ 'workspaces.universalCatalog.col_barcode' | translate }}</span>
         <span>{{ 'workspaces.universalCatalog.col_brand' | translate }}</span>
         <span>{{ 'workspaces.universalCatalog.col_primary_ref' | translate }}</span>
         <span>{{ 'workspaces.universalCatalog.col_sectors' | translate }}</span>
         <span>{{ 'workspaces.universalCatalog.col_specs' | translate }}</span>
-        <span>{{ 'workspaces.universalCatalog.col_stock' | translate }}</span>
-        <span class="col-num">{{ 'workspaces.universalCatalog.col_price' | translate }}</span>
         <span></span>
       </div>
 
       <div
         class="uc-row"
-        *ngFor="let p of products(); trackBy: trackById"
+        *ngFor="let p of filteredProducts(); trackBy: trackById"
         role="button"
         tabindex="0"
         [class.selected]="selectedProductId() === p.id"
@@ -121,59 +170,72 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
         <div class="uc-prod">
           <app-product-image-carousel
             [staticOnly]="true"
-            [thumbSize]="32"
+            [thumbSize]="34"
             [productId]="p.id"
             [imageIds]="p.images"
             [alt]="p.nom"
           />
           <div class="uc-prod-copy">
             <strong>{{ p.nom }}</strong>
-            <small class="mono">{{ p.sku }} · {{ p.categorie }}</small>
+            <small class="mono">{{ p.sku || '—' }} · {{ p.categorie || '—' }}</small>
           </div>
         </div>
-        <span class="uc-brand">{{ p.enterprise.brandName || '—' }}</span>
-        <span class="uc-ref mono">
-          {{ p.enterprise.primaryReference || '—' }}
-          <small *ngIf="p.enterprise.referenceCount > 1">+{{ p.enterprise.referenceCount - 1 }}</small>
-        </span>
+
+        <span class="uc-barcode mono">{{ p.codeBarres || '—' }}</span>
+
+        <span class="uc-brand">{{ ext(p).brandName || '—' }}</span>
+
+        <div class="uc-ref">
+          <span class="mono ref-code">{{ ext(p).primaryReference || '—' }}</span>
+          <small *ngIf="ext(p).referenceCount > 1">
+            {{ 'workspaces.universalCatalog.ref_count_more' | translate:{ count: ext(p).referenceCount - 1 } }}
+          </small>
+        </div>
+
         <div class="uc-sectors">
-          <span class="sector-tag" *ngFor="let s of p.enterprise.sectors">{{ sectorLabel(s) }}</span>
-          <span class="sector-tag muted" *ngIf="!p.enterprise.sectors.length">{{ 'workspaces.universalCatalog.sector_common' | translate }}</span>
+          <span class="sector-text" *ngIf="ext(p).sectors.length; else commonSector">
+            {{ formatSectors(ext(p).sectors) }}
+          </span>
+          <ng-template #commonSector>
+            <span class="sector-text muted">{{ 'workspaces.universalCatalog.sector_common' | translate }}</span>
+          </ng-template>
         </div>
+
         <div class="uc-specs">
-          <span *ngIf="p.enterprise.attributeCount > 0">{{ p.enterprise.attributeCount }} attr.</span>
-          <span *ngIf="p.enterprise.compatibilityCount > 0 && config.hasModule('VEHICLE_COMPATIBILITY')">{{ p.enterprise.compatibilityCount }} compat.</span>
-          <span *ngIf="p.enterprise.attributeCount === 0 && p.enterprise.compatibilityCount === 0">—</span>
+          <span *ngIf="ext(p).referenceCount > 0">{{ ext(p).referenceCount }} réf.</span>
+          <span *ngIf="ext(p).attributeCount > 0">{{ ext(p).attributeCount }} attr.</span>
+          <span *ngIf="ext(p).compatibilityCount > 0 && config.hasModule('VEHICLE_COMPATIBILITY')">{{ ext(p).compatibilityCount }} compat.</span>
+          <span class="muted" *ngIf="ext(p).referenceCount === 0 && ext(p).attributeCount === 0 && (ext(p).compatibilityCount === 0 || !config.hasModule('VEHICLE_COMPATIBILITY'))">—</span>
         </div>
-        <div class="uc-stock">
-          <strong>{{ p.stockTotal }}</strong>
-          <small *ngIf="p.conditioningSummary">{{ p.conditioningSummary }}</small>
-        </div>
-        <span class="col-num uc-price">{{ p.prixVente | number:'1.2-3' }}</span>
-        <span class="row-arrow" aria-hidden="true">›</span>
+
+        <span class="row-arrow" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
+            <polyline points="9 18 15 12 9 6" />
+          </svg>
+        </span>
       </div>
     </section>
 
     <app-empty-state
-      *ngIf="!loading() && !products().length"
+      *ngIf="!loading() && !filteredProducts().length"
       icon="CAT"
       [title]="'workspaces.universalCatalog.empty_title' | translate"
       [description]="'workspaces.universalCatalog.empty_desc' | translate"
     />
 
-    <!-- ── Contextual Universal Product Dossier ─────────────────────────────── -->
+    <!-- CONTEXTUAL UNIVERSAL PRODUCT DOSSIER -->
     <app-smp-detail-panel
       [open]="!!selectedProduct()"
       [eyebrow]="'workspaces.universalCatalog.panel_eyebrow' | translate"
       [title]="selectedProduct()?.nom ?? ''"
-      [subtitle]="selectedProduct() ? selectedProduct()!.sku + ' · ' + (selectedProduct()!.enterprise.brandName || selectedProduct()!.categorie) : ''"
+      [subtitle]="selectedProduct() ? (selectedProduct()!.sku || '—') + ' · ' + (ext(selectedProduct()!).brandName || selectedProduct()!.categorie || '—') : ''"
       [closeLabel]="'workspaces.shell.close_panel' | translate"
       width="620px"
       (close)="closePanel()"
     >
       <ng-container *ngIf="selectedProduct() as p">
-        <a panelHeaderActions class="panel-link" [routerLink]="['/app/products', p.id]">
-          {{ 'workspaces.universalCatalog.open_product' | translate }} ↗
+        <a panelHeaderActions smpButton variant="secondary" size="sm" [routerLink]="['/app/products', p.id]">
+          {{ 'workspaces.universalCatalog.open_product' | translate }}
         </a>
 
         <nav class="tab-strip" role="tablist">
@@ -186,7 +248,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
             [class.active]="activeTab() === 'references'"
             (click)="activeTab.set('references')"
           >
-            {{ 'workspaces.universalCatalog.tab_references' | translate }} ({{ p.enterprise.referenceCount }})
+            {{ 'workspaces.universalCatalog.tab_references' | translate }} ({{ ext(p).referenceCount }})
           </button>
           <button
             type="button"
@@ -194,14 +256,14 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
             [class.active]="activeTab() === 'attributes'"
             (click)="activeTab.set('attributes')"
           >
-            {{ 'workspaces.universalCatalog.tab_attributes' | translate }} ({{ p.enterprise.attributeCount }})
+            {{ 'workspaces.universalCatalog.tab_attributes' | translate }} ({{ ext(p).attributeCount }})
           </button>
           <button
             type="button"
             [class.active]="activeTab() === 'compatibility'"
             (click)="activeTab.set('compatibility')"
           >
-            {{ 'workspaces.universalCatalog.tab_compatibility' | translate }} ({{ p.enterprise.compatibilityCount }})
+            {{ 'workspaces.universalCatalog.tab_compatibility' | translate }} ({{ ext(p).compatibilityCount }})
           </button>
         </nav>
 
@@ -218,12 +280,13 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
               [imageIds]="p.images"
               [alt]="p.nom"
             />
-            <p class="prod-desc">{{ p.description }}</p>
+            <p class="prod-desc">{{ p.description || '—' }}</p>
           </div>
           <dl class="meta-grid">
-            <div><dt>SKU</dt><dd class="mono">{{ p.sku }}</dd></div>
-            <div><dt>{{ 'workspaces.universalCatalog.col_stock' | translate }}</dt><dd>{{ p.stockTotal }}</dd></div>
-            <div><dt>{{ 'workspaces.universalCatalog.col_price' | translate }}</dt><dd class="mono">{{ p.prixVente | number:'1.2-3' }}</dd></div>
+            <div><dt>SKU</dt><dd class="mono">{{ p.sku || '—' }}</dd></div>
+            <div><dt>{{ 'workspaces.universalCatalog.col_barcode' | translate }}</dt><dd class="mono">{{ p.codeBarres || '—' }}</dd></div>
+            <div><dt>{{ 'workspaces.universalCatalog.col_stock' | translate }}</dt><dd class="tabular">{{ p.stockTotal }}</dd></div>
+            <div><dt>{{ 'workspaces.universalCatalog.col_price' | translate }}</dt><dd class="tabular">{{ p.prixVente | number:'1.2-3' }}</dd></div>
             <div *ngIf="p.conditioningSummary"><dt>{{ 'workspaces.stock.nav.composition' | translate }}</dt><dd>{{ p.conditioningSummary }}</dd></div>
           </dl>
 
@@ -241,9 +304,10 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
               <div class="chip-grid">
                 <button
                   *ngFor="let s of allSectors"
+                  smpButton
+                  [variant]="editSectors().includes(s) ? 'primary' : 'secondary'"
+                  size="sm"
                   type="button"
-                  class="sector-toggle"
-                  [class.active]="editSectors().includes(s)"
                   [disabled]="!config.hasPermission('brands.manage')"
                   (click)="toggleEditSector(s)"
                 >
@@ -253,7 +317,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
             </div>
 
             <div class="form-actions" *ngIf="config.hasPermission('brands.manage')">
-              <button type="button" class="btn-primary-sm" [disabled]="saving()" (click)="saveOverview(p)">
+              <button smpButton variant="primary" size="sm" type="button" [disabled]="saving()" (click)="saveOverview(p)">
                 {{ 'common.save' | translate }}
               </button>
             </div>
@@ -262,20 +326,22 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
 
         <!-- Tab 2: References (OEM / Aftermarket / EAN / Cross-Ref) -->
         <section class="panel-card" *ngIf="activeTab() === 'references'">
-          <div class="ref-list" *ngIf="p.enterprise.references.length; else noRefs">
-            <div class="ref-item" *ngFor="let r of p.enterprise.references">
+          <div class="ref-list" *ngIf="ext(p).references.length; else noRefs">
+            <div class="ref-item" *ngFor="let r of ext(p).references">
               <div class="ref-main">
                 <div class="ref-top">
                   <span class="ref-type" [attr.data-type]="r.type">{{ r.type }}</span>
                   <strong class="mono">{{ r.code }}</strong>
-                  <span class="primary-pill" *ngIf="r.isPrimary">{{ 'workspaces.universalCatalog.primary' | translate }}</span>
+                  <span class="primary-mark" *ngIf="r.isPrimary">{{ 'workspaces.universalCatalog.primary' | translate }}</span>
                 </div>
-                <small>{{ r.brandOrSource }} <span *ngIf="r.notes">· {{ r.notes }}</span></small>
+                <small>{{ r.brandOrSource || '—' }}<span *ngIf="r.notes"> · {{ r.notes }}</span></small>
               </div>
               <button
                 *ngIf="config.hasPermission('references.manage')"
+                smpButton
+                variant="danger"
+                size="sm"
                 type="button"
-                class="btn-icon-del"
                 (click)="removeReference(p, r)"
                 [attr.aria-label]="'common.delete' | translate"
               >
@@ -307,7 +373,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
                 <input type="checkbox" [(ngModel)]="newRef.isPrimary" name="refPrimary" />
                 <span>{{ 'workspaces.universalCatalog.primary' | translate }}</span>
               </label>
-              <button type="submit" class="btn-primary-sm" [disabled]="saving() || !newRef.code.trim()">
+              <button smpButton variant="primary" size="sm" type="submit" [disabled]="saving() || !newRef.code.trim()">
                 {{ 'common.add' | translate }}
               </button>
             </div>
@@ -316,7 +382,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
 
         <!-- Tab 3: Typed Technical Attributes -->
         <section class="panel-card" *ngIf="activeTab() === 'attributes'">
-          <div class="attr-form-grid">
+          <div class="attr-form-grid" *ngIf="relevantAttributeDefs(p).length; else noAttrDefs">
             <label *ngFor="let def of relevantAttributeDefs(p)">
               <span>
                 {{ def.label }}
@@ -348,8 +414,11 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
               </select>
             </label>
           </div>
-          <div class="form-actions" *ngIf="config.hasPermission('attributes.manage')">
-            <button type="button" class="btn-primary-sm" [disabled]="saving()" (click)="saveProductAttributes(p)">
+          <ng-template #noAttrDefs>
+            <p class="muted-note">{{ 'workspaces.universalCatalog.specs_empty' | translate }}</p>
+          </ng-template>
+          <div class="form-actions" *ngIf="config.hasPermission('attributes.manage') && relevantAttributeDefs(p).length">
+            <button smpButton variant="primary" size="sm" type="button" [disabled]="saving()" (click)="saveProductAttributes(p)">
               {{ 'common.save' | translate }}
             </button>
           </div>
@@ -361,8 +430,8 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
             {{ 'workspaces.universalCatalog.module_disabled_preserved' | translate }}
           </div>
 
-          <div class="ref-list" *ngIf="p.enterprise.compatibilities.length; else noComp">
-            <div class="ref-item" *ngFor="let c of p.enterprise.compatibilities">
+          <div class="ref-list" *ngIf="ext(p).compatibilities.length; else noComp">
+            <div class="ref-item" *ngFor="let c of ext(p).compatibilities">
               <div class="ref-main">
                 <strong>{{ c.make }} {{ c.model }}</strong>
                 <small>
@@ -373,8 +442,10 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
               </div>
               <button
                 *ngIf="config.hasPermission('compatibility.manage') && config.hasModule('VEHICLE_COMPATIBILITY')"
+                smpButton
+                variant="danger"
+                size="sm"
                 type="button"
-                class="btn-icon-del"
                 (click)="removeCompatibility(p, c.id)"
                 [attr.aria-label]="'common.delete' | translate"
               >
@@ -399,7 +470,7 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
               <input type="number" [(ngModel)]="newComp.yearFrom" name="compFrom" placeholder="2015" />
             </div>
             <div class="inline-form-foot">
-              <button type="submit" class="btn-primary-sm" [disabled]="saving() || !newComp.make.trim() || !newComp.model.trim()">
+              <button smpButton variant="primary" size="sm" type="submit" [disabled]="saving() || !newComp.make.trim() || !newComp.model.trim()">
                 {{ 'common.add' | translate }}
               </button>
             </div>
@@ -407,11 +478,8 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
         </section>
 
         <div panelFooter class="panel-foot">
-          <a class="btn-ghost" [routerLink]="['/app/products', p.id, 'units']">
+          <a smpButton variant="secondary" size="sm" [routerLink]="['/app/products', p.id, 'units']">
             {{ 'workspaces.stock.nav.composition' | translate }}
-          </a>
-          <a class="btn-ghost" [routerLink]="['/app/products', p.id]">
-            {{ 'workspaces.universalCatalog.open_product' | translate }}
           </a>
         </div>
       </ng-container>
@@ -419,140 +487,177 @@ const ALL_SECTORS: EnterpriseProfileKey[] = ['QUINCAILLERIE', 'AUTOMOTIVE', 'IND
   `,
   styles: [`
     :host { display: grid; gap: 14px; }
-    .uc-kpi-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-    .uc-kpi {
-      padding: 12px 14px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md);
-      background: var(--smp-surface); box-shadow: var(--smp-shadow-sm); display: grid; gap: 3px;
-    }
-    .uc-kpi span { font-size: .68rem; font-weight: 750; text-transform: uppercase; letter-spacing: .05em; color: var(--smp-muted); }
-    .uc-kpi strong { font-size: 1.4rem; font-weight: 800; color: var(--smp-text); font-variant-numeric: tabular-nums; }
-    .uc-kpi.accent strong { color: var(--smp-primary); }
 
-    .brand-select {
-      height: 32px; padding: 0 9px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-xs);
-      background: var(--smp-surface-soft); color: var(--smp-text); font: inherit; font-size: .78rem;
+    .concept-banner {
+      display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: var(--smp-radius-md); border: 1px solid var(--smp-border);
+      background: var(--smp-surface-soft);
     }
+    .concept-icon {
+      width: 24px; height: 24px; border-radius: 50%; flex-shrink: 0;
+      display: grid; place-items: center;
+      background: var(--smp-primary-soft); color: var(--smp-primary);
+      font-weight: 700; font-size: 0.78rem;
+    }
+    .concept-copy { flex: 1; min-width: 220px; display: flex; flex-direction: column; gap: 1px; font-size: 0.78rem; }
+    .concept-copy strong { color: var(--smp-text); font-weight: 600; }
+    .concept-copy span { color: var(--smp-muted); }
+
+    .kpi-strip {
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md);
+      background: var(--smp-surface); overflow: hidden;
+    }
+    .kpi-tile {
+      display: grid; align-content: start; gap: 3px;
+      padding: 12px 16px; min-width: 0;
+      border-inline-end: 1px solid var(--smp-border-soft, var(--smp-border));
+    }
+    .kpi-tile:last-child { border-inline-end: none; }
+    .kpi-tile.tone-primary .kpi-value { color: var(--smp-primary); }
+    .kpi-label { font-size: 0.72rem; font-weight: 600; color: var(--smp-muted); line-height: 1.3; }
+    .kpi-value { font-size: 1.35rem; font-weight: 700; color: var(--smp-text); line-height: 1.15; letter-spacing: -0.02em; }
+
+    .toolbar-select {
+      box-sizing: border-box;
+      height: 36px; padding: 0 10px;
+      border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm);
+      background: var(--smp-surface); color: var(--smp-text);
+      font: inherit; font-size: 0.8rem; font-weight: 500; outline: none;
+    }
+    .toolbar-select:focus { border-color: var(--smp-primary); box-shadow: 0 0 0 2px var(--smp-primary-soft); }
 
     .uc-table-wrap {
       border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md);
-      background: var(--smp-surface); box-shadow: var(--smp-shadow-sm); overflow: hidden;
+      background: var(--smp-surface); overflow: hidden;
     }
     .uc-row {
       display: grid;
-      grid-template-columns: minmax(190px, 1.6fr) minmax(95px, .8fr) minmax(130px, 1fr) minmax(140px, 1.1fr) 90px minmax(110px, .9fr) 82px 20px;
-      gap: 10px; align-items: center; padding: 11px 14px;
-      border-bottom: 1px solid var(--smp-border-soft); cursor: pointer;
-      transition: background var(--smp-transition-fast);
+      grid-template-columns: minmax(210px, 1.7fr) minmax(120px, 0.95fr) minmax(110px, 0.85fr) minmax(145px, 1.05fr) minmax(120px, 0.9fr) minmax(115px, 0.9fr) 24px;
+      gap: 10px; align-items: center; padding: 10px 14px;
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+      cursor: pointer; transition: background var(--smp-transition-fast);
     }
     .uc-row:last-child { border-bottom: none; }
     .uc-row:hover:not(.head) { background: var(--smp-surface-soft); }
-    .uc-row.selected { background: var(--smp-primary-soft); box-shadow: inset 3px 0 0 var(--smp-primary); }
+    .uc-row.selected { background: var(--smp-primary-soft); }
     .uc-row.head {
-      background: var(--smp-surface-soft); color: var(--smp-muted); font-size: .68rem; font-weight: 750;
-      text-transform: uppercase; letter-spacing: .05em; cursor: default; padding-block: 9px;
+      background: var(--smp-surface-soft); color: var(--smp-muted);
+      font-size: 0.74rem; font-weight: 600;
+      cursor: default; padding-block: 9px;
       border-bottom: 1px solid var(--smp-border);
     }
     .uc-prod { min-width: 0; display: flex; align-items: center; gap: 10px; }
     .uc-prod-copy { min-width: 0; display: grid; gap: 1px; }
-    .uc-prod-copy strong { font-size: .86rem; font-weight: 700; color: var(--smp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .uc-prod-copy small { font-size: .72rem; color: var(--smp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .uc-brand { font-size: .8rem; font-weight: 650; color: var(--smp-text); }
-    .uc-ref { font-size: .78rem; color: var(--smp-primary); font-weight: 650; display: inline-flex; align-items: center; gap: 5px; }
-    .uc-ref small { padding: 1px 5px; border-radius: 999px; background: var(--smp-primary-soft); font-size: .66rem; }
-    .uc-sectors { display: flex; flex-wrap: wrap; gap: 4px; }
-    .sector-tag {
-      padding: 2px 7px; border-radius: 999px; font-size: .66rem; font-weight: 700;
-      background: var(--smp-primary-soft); color: var(--smp-primary); white-space: nowrap;
-    }
-    .sector-tag.muted { background: var(--smp-muted-soft); color: var(--smp-muted); }
-    .uc-specs { display: flex; flex-wrap: wrap; gap: 4px; font-size: .72rem; color: var(--smp-muted); font-weight: 600; }
-    .uc-stock { display: grid; font-size: .82rem; font-variant-numeric: tabular-nums; }
-    .uc-stock small { font-size: .68rem; color: var(--smp-muted); }
-    .uc-price { font-size: .8rem; font-weight: 700; font-variant-numeric: tabular-nums; }
-    .col-num { text-align: end; }
-    .row-arrow { color: var(--smp-muted); font-size: 1.15rem; text-align: end; }
+    .uc-prod-copy strong { font-size: 0.84rem; font-weight: 600; color: var(--smp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uc-prod-copy small { font-size: 0.72rem; color: var(--smp-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .uc-barcode { font-size: 0.76rem; color: var(--smp-text-secondary); }
+    .uc-brand { font-size: 0.8rem; font-weight: 500; color: var(--smp-text); }
+    .uc-ref { display: grid; gap: 1px; min-width: 0; }
+    .ref-code { font-size: 0.78rem; color: var(--smp-primary); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .uc-ref small { font-size: 0.7rem; color: var(--smp-muted); }
+    .sector-text { font-size: 0.76rem; color: var(--smp-text-secondary); line-height: 1.3; }
+    .uc-specs { display: flex; flex-wrap: wrap; gap: 6px; font-size: 0.74rem; color: var(--smp-text-secondary); font-weight: 500; }
+    .muted { color: var(--smp-muted); }
+    .row-arrow { color: var(--smp-muted); display: grid; place-items: center; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+    .tabular { font-variant-numeric: tabular-nums; }
 
-    /* Panel */
-    .panel-link {
-      height: 30px; padding: 0 10px; display: inline-flex; align-items: center;
-      border: 1px solid var(--smp-border); border-radius: var(--smp-radius-xs);
-      background: var(--smp-surface-soft); color: var(--smp-primary);
-      font-size: .74rem; font-weight: 700; text-decoration: none; white-space: nowrap;
+    /* Detail Panel */
+    .tab-strip {
+      display: flex; flex-wrap: wrap; gap: 2px; padding: 2px;
+      border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft);
+      border: 1px solid var(--smp-border);
     }
-    .tab-strip { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: var(--smp-radius-sm); background: var(--smp-surface); border: 1px solid var(--smp-border); }
     .tab-strip button {
-      flex: 1 1 auto; height: 32px; padding: 0 10px; border: none; border-radius: var(--smp-radius-xs);
-      background: transparent; color: var(--smp-muted); font: inherit; font-size: .76rem; font-weight: 700; cursor: pointer;
+      flex: 1 1 auto; height: 30px; padding: 0 10px; border: none; border-radius: 6px;
+      background: transparent; color: var(--smp-muted); font: inherit; font-size: 0.76rem; font-weight: 600; cursor: pointer;
     }
-    .tab-strip button.active { background: var(--smp-primary); color: #fff; }
-    .panel-card { padding: 14px; border-radius: var(--smp-radius-md); border: 1px solid var(--smp-border); background: var(--smp-surface); display: grid; gap: 12px; }
-    .overview-head { display: flex; align-items: flex-start; gap: 12px; }
-    .prod-desc { margin: 0; font-size: .84rem; color: var(--smp-text-secondary); line-height: 1.45; }
-    .meta-grid { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .meta-grid dt { font-size: .68rem; font-weight: 700; text-transform: uppercase; color: var(--smp-muted); }
-    .meta-grid dd { margin: 2px 0 0; font-size: .84rem; font-weight: 650; color: var(--smp-text); }
+    .tab-strip button:hover:not(.active) { color: var(--smp-text); }
+    .tab-strip button.active { background: var(--smp-surface); color: var(--smp-primary); box-shadow: inset 0 0 0 1px var(--smp-border); }
 
-    .form-block, .inline-form { display: grid; gap: 10px; padding-top: 10px; border-top: 1px solid var(--smp-border-soft); }
-    .inline-form h4 { margin: 0; font-size: .76rem; font-weight: 750; text-transform: uppercase; color: var(--smp-muted); }
-    .form-block label, .attr-form-grid label { display: grid; gap: 4px; font-size: .74rem; font-weight: 700; color: var(--smp-muted); }
+    .panel-card { padding: 14px 16px; border-radius: var(--smp-radius-md); border: 1px solid var(--smp-border); background: var(--smp-surface); display: grid; gap: 12px; }
+    .overview-head { display: flex; align-items: flex-start; gap: 12px; }
+    .prod-desc { margin: 0; font-size: 0.82rem; color: var(--smp-text-secondary); line-height: 1.45; }
+    .meta-grid {
+      margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+      padding: 10px 12px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm);
+      background: var(--smp-surface-soft);
+    }
+    .meta-grid dt { font-size: 0.7rem; font-weight: 500; color: var(--smp-muted); }
+    .meta-grid dd { margin: 2px 0 0; font-size: 0.84rem; font-weight: 600; color: var(--smp-text); }
+
+    .form-block, .inline-form { display: grid; gap: 10px; padding-top: 12px; border-top: 1px solid var(--smp-border-soft, var(--smp-border)); }
+    .inline-form h4 { margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--smp-text); }
+    .form-block label, .attr-form-grid label { display: grid; gap: 4px; font-size: 0.74rem; font-weight: 600; color: var(--smp-muted); }
     .form-block select, .attr-form-grid input, .attr-form-grid select, .inline-form input, .inline-form select {
-      height: 34px; padding: 0 9px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-xs);
-      background: var(--smp-surface-soft); color: var(--smp-text); font: inherit; font-size: .82rem;
+      box-sizing: border-box;
+      height: 36px; padding: 0 10px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm);
+      background: var(--smp-surface); color: var(--smp-text); font: inherit; font-size: 0.82rem; outline: none;
     }
-    .field-label { font-size: .74rem; font-weight: 700; color: var(--smp-muted); display: block; margin-bottom: 6px; }
+    .form-block select:focus, .attr-form-grid input:focus, .attr-form-grid select:focus, .inline-form input:focus, .inline-form select:focus {
+      border-color: var(--smp-primary); box-shadow: 0 0 0 2px var(--smp-primary-soft);
+    }
+    .field-label { font-size: 0.74rem; font-weight: 600; color: var(--smp-muted); display: block; margin-bottom: 6px; }
     .chip-grid { display: flex; flex-wrap: wrap; gap: 6px; }
-    .sector-toggle {
-      height: 30px; padding: 0 11px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-xs);
-      background: var(--smp-surface-soft); color: var(--smp-text-secondary); font: inherit; font-size: .75rem; font-weight: 650; cursor: pointer;
-    }
-    .sector-toggle.active { background: var(--smp-primary); border-color: var(--smp-primary); color: #fff; }
     .form-grid-2, .attr-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
     .form-actions, .inline-form-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
     .inline-form-foot { justify-content: space-between; }
-    .chk { display: inline-flex; align-items: center; gap: 6px; font-size: .76rem; color: var(--smp-text-secondary); }
+    .chk { display: inline-flex; align-items: center; gap: 6px; font-size: 0.76rem; color: var(--smp-text-secondary); cursor: pointer; }
+    .chk input { width: 16px; height: 16px; accent-color: var(--smp-primary); }
 
-    .ref-list { display: grid; gap: 7px; }
+    .ref-list { display: grid; gap: 6px; }
     .ref-item {
       display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center;
-      padding: 9px 11px; border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft); border: 1px solid var(--smp-border-soft);
+      padding: 9px 12px; border-radius: var(--smp-radius-sm); background: var(--smp-surface-soft);
+      border: 1px solid var(--smp-border);
     }
     .ref-main { display: grid; gap: 2px; min-width: 0; }
-    .ref-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-    .ref-type { padding: 2px 6px; border-radius: 4px; font-size: .64rem; font-weight: 800; background: var(--smp-muted-soft); color: var(--smp-text-secondary); }
-    .ref-type[data-type="OEM"] { background: var(--smp-primary-soft); color: var(--smp-primary); }
-    .ref-type[data-type="AFTERMARKET"] { background: var(--smp-success-soft); color: var(--smp-success); }
-    .primary-pill { padding: 1px 6px; border-radius: 999px; font-size: .64rem; font-weight: 700; background: var(--smp-warning-soft); color: var(--smp-warning-deep); }
-    .ref-main small { font-size: .72rem; color: var(--smp-muted); }
-    .btn-icon-del { width: 26px; height: 26px; border: 1px solid var(--smp-danger-border); border-radius: 6px; background: var(--smp-danger-soft); color: var(--smp-danger); font-weight: 800; cursor: pointer; }
-    .btn-primary-sm { height: 32px; padding: 0 13px; border: 1px solid var(--smp-primary); border-radius: var(--smp-radius-xs); background: var(--smp-primary); color: #fff; font-size: .76rem; font-weight: 700; cursor: pointer; }
-    .btn-primary-sm:disabled { opacity: .5; cursor: not-allowed; }
-    .btn-ghost { height: 30px; padding: 0 11px; display: inline-flex; align-items: center; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-xs); background: var(--smp-surface); color: var(--smp-text); font-size: .76rem; font-weight: 650; text-decoration: none; }
-    .panel-foot { display: flex; justify-content: flex-end; gap: 8px; }
-    .muted-note { margin: 0; font-size: .8rem; color: var(--smp-muted); }
-    .panel-alert { padding: 8px 11px; border-radius: var(--smp-radius-sm); font-size: .78rem; font-weight: 650; border: 1px solid transparent; }
-    .panel-alert.error { background: var(--smp-danger-soft); color: var(--smp-danger); border-color: var(--smp-danger-border); }
-    .panel-alert.success { background: var(--smp-success-soft); color: var(--smp-success); border-color: var(--smp-success-border); }
-    .panel-alert.info { background: var(--smp-primary-soft); color: var(--smp-primary); border-color: color-mix(in srgb, var(--smp-primary) 25%, transparent); }
+    .ref-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .ref-type {
+      padding: 1px 6px; border-radius: 4px; font-size: 0.68rem; font-weight: 600;
+      background: var(--smp-surface); border: 1px solid var(--smp-border); color: var(--smp-text-secondary);
+    }
+    .ref-type[data-type="OEM"] { background: var(--smp-primary-soft); border-color: transparent; color: var(--smp-primary); }
+    .ref-type[data-type="AFTERMARKET"] { background: var(--smp-success-soft); border-color: transparent; color: var(--smp-success-deep, var(--smp-success)); }
+    .primary-mark { font-size: 0.7rem; font-weight: 600; color: var(--smp-warning-deep, var(--smp-warning)); }
+    .ref-main small { font-size: 0.72rem; color: var(--smp-muted); }
 
-    :host-context(html[dir="rtl"]) .uc-row.selected { box-shadow: inset -3px 0 0 var(--smp-primary); }
-    :host-context(html[dir="rtl"]) .row-arrow { transform: scaleX(-1); }
+    .panel-foot { display: flex; justify-content: flex-end; gap: 8px; }
+    .muted-note { margin: 0; font-size: 0.8rem; color: var(--smp-muted); }
+    .panel-alert { padding: 9px 12px; border-radius: var(--smp-radius-sm); font-size: 0.78rem; font-weight: 500; border: 1px solid transparent; }
+    .panel-alert.error { background: var(--smp-danger-soft); color: var(--smp-danger); border-color: var(--smp-danger-border); }
+    .panel-alert.success { background: var(--smp-success-soft); color: var(--smp-success-deep, var(--smp-success)); border-color: var(--smp-success-border); }
+    .panel-alert.info { background: var(--smp-primary-soft); color: var(--smp-primary); border-color: var(--smp-border); }
+
+    :host-context(html[dir="rtl"]) .row-arrow svg { transform: scaleX(-1); }
 
     @media (max-width: 1180px) {
-      .uc-row, .uc-row.head { grid-template-columns: minmax(170px, 1.5fr) minmax(90px, .8fr) minmax(120px, 1fr) minmax(120px, 1fr) 82px 20px; }
-      .uc-row > .uc-specs, .uc-row > .uc-stock, .uc-row.head > span:nth-child(5), .uc-row.head > span:nth-child(6) { display: none; }
+      .uc-row, .uc-row.head { grid-template-columns: minmax(180px, 1.6fr) minmax(110px, 0.9fr) minmax(95px, 0.8fr) minmax(125px, 1fr) 24px; }
+      .uc-row > .uc-sectors, .uc-row > .uc-specs, .uc-row.head > span:nth-child(5), .uc-row.head > span:nth-child(6) { display: none; }
     }
     @media (max-width: 820px) {
-      .uc-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .kpi-tile:nth-child(2n) { border-inline-end: none; }
+      .kpi-tile:nth-child(-n+2) { border-bottom: 1px solid var(--smp-border-soft, var(--smp-border)); }
       .uc-row.head { display: none; }
       .uc-row:not(.head) { grid-template-columns: 1fr; gap: 6px; }
-      .col-num { text-align: start; }
+      .row-arrow { display: none; }
       .form-grid-2, .attr-form-grid, .meta-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 560px) {
+      .kpi-strip { grid-template-columns: 1fr; }
+      .kpi-tile { border-inline-end: none; }
+      .kpi-tile:not(:last-child) { border-bottom: 1px solid var(--smp-border-soft, var(--smp-border)); }
+      .toolbar-select { flex: 1 1 140px; }
     }
   `],
 })
 export class ProductUniversalCatalogPage implements OnInit {
   private readonly translate = inject(TranslateService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
   readonly config = inject(EnterpriseConfigService);
 
   readonly allSectors = ALL_SECTORS;
@@ -565,6 +670,7 @@ export class ProductUniversalCatalogPage implements OnInit {
   readonly search = signal('');
   readonly sectorFilter = signal('ALL');
   readonly brandFilter = signal('ALL');
+  readonly specFilter = signal<SpecFilter>('ALL');
   readonly selectedProductId = signal<string | null>(null);
   readonly activeTab = signal<DetailTab>('overview');
   readonly panelMessage = signal<string | null>(null);
@@ -584,15 +690,27 @@ export class ProductUniversalCatalogPage implements OnInit {
 
   newComp = { make: '', model: '', engine: '', yearFrom: null as number | null };
 
+  readonly filteredProducts = computed(() => {
+    const sf = this.specFilter();
+    const list = this.products();
+    if (sf === 'ALL') return list;
+    return list.filter((p) => {
+      const e = this.ext(p);
+      if (sf === 'REFS') return e.referenceCount > 0;
+      if (sf === 'ATTRS') return e.attributeCount > 0;
+      return e.compatibilityCount > 0;
+    });
+  });
+
   readonly selectedProduct = computed(() =>
     this.products().find((p) => p.id === this.selectedProductId()) ?? null,
   );
 
   readonly totalReferences = computed(() =>
-    this.products().reduce((sum, p) => sum + p.enterprise.referenceCount, 0),
+    this.filteredProducts().reduce((sum, p) => sum + this.ext(p).referenceCount, 0),
   );
   readonly totalAttributes = computed(() =>
-    this.products().reduce((sum, p) => sum + p.enterprise.attributeCount, 0),
+    this.filteredProducts().reduce((sum, p) => sum + this.ext(p).attributeCount, 0),
   );
 
   readonly sectorOptions = computed<SmpFilterOption[]>(() => [
@@ -603,7 +721,19 @@ export class ProductUniversalCatalogPage implements OnInit {
   ngOnInit(): void {
     this.config.ensureLoaded();
     this.loadMeta();
-    this.loadProducts();
+    this.route.queryParamMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const brandId = params.get('brandId');
+      const q = params.get('search') ?? params.get('q');
+      const sector = params.get('sector');
+      if (brandId) this.brandFilter.set(brandId);
+      if (q !== null) this.search.set(q);
+      if (sector) this.sectorFilter.set(sector);
+      this.loadProducts();
+    });
+  }
+
+  ext(p: UniversalProductRecord): UniversalProductExtension {
+    return p.enterprise ?? EMPTY_EXTENSION;
   }
 
   loadMeta(): void {
@@ -660,15 +790,18 @@ export class ProductUniversalCatalogPage implements OnInit {
   }
 
   relevantAttributeDefs(p: UniversalProductRecord): AttributeDefinition[] {
-    const sectors = new Set(p.enterprise.sectors);
+    const sectors = new Set(this.ext(p).sectors);
     const all = this.attributeDefs();
     if (!sectors.size) return all;
-    const sorted = [...all].sort((a, b) => {
+    return [...all].sort((a, b) => {
       const aMatch = a.sector === 'COMMON' || sectors.has(a.sector) ? 0 : 1;
       const bMatch = b.sector === 'COMMON' || sectors.has(b.sector) ? 0 : 1;
       return aMatch - bMatch;
     });
-    return sorted;
+  }
+
+  formatSectors(sectors: string[]): string {
+    return sectors.map((s) => this.sectorLabel(s)).join(', ');
   }
 
   saveOverview(p: UniversalProductRecord): void {
@@ -765,9 +898,10 @@ export class ProductUniversalCatalogPage implements OnInit {
   readonly trackById = (_i: number, p: UniversalProductRecord) => p.id;
 
   private syncEditBuffers(p: UniversalProductRecord): void {
-    this.editBrandId = p.enterprise.brandId ?? '';
-    this.editSectors.set([...p.enterprise.sectors]);
-    this.editAttributes = { ...(p.enterprise.attributeMap ?? {}) };
+    const e = this.ext(p);
+    this.editBrandId = e.brandId ?? '';
+    this.editSectors.set([...e.sectors]);
+    this.editAttributes = { ...(e.attributeMap ?? {}) };
   }
 
   private patchProduct(updated: UniversalProductRecord): void {
