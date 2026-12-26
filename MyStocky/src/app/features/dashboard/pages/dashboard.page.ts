@@ -22,7 +22,6 @@ import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.componen
 import { BusinessContextFilterComponent } from '../../../shared/ui/business-context-filter.component';
 import { ConfirmModalComponent } from '../../../shared/ui/confirm-modal.component';
 import { SmpAlertBannerComponent } from '../../../shared/ui/smp-alert-banner.component';
-import { DashboardWelcomeComponent } from '../../../shared/ui/dashboard-welcome.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { AgentDailySessionRepository } from '../../pos-management/data/agent-daily-session.repository';
 import { SessionIntentFactory } from '../../pos-management/services/session-intent.factory';
@@ -64,7 +63,7 @@ interface BusinessAction {
     SkeletonListComponent, BusinessContextFilterComponent,
     TranslatePipe,
     DashboardAgentViewComponent, DashboardAdminViewComponent, DashboardRecentMovesComponent,
-    SmpAlertBannerComponent, DashboardWelcomeComponent, SmpButtonComponent],
+    SmpAlertBannerComponent, SmpButtonComponent],
   animations: [routeTransition, dashboardSection, kpiCounter],
   template: `
     <div [@routeTransition]>
@@ -94,13 +93,7 @@ interface BusinessAction {
         <button smpButton variant="warning" size="sm" type="button" (click)="load()">{{ 'dashboard.page.retry' | translate }}</button>
       </div>
 
-      <!-- Compact operational header bar -->
-      <app-dashboard-welcome
-        [periodLabel]="isAdmin() ? dashboardPeriodLabel() : ('dashboard.kpi.trend_day' | translate)"
-        [sessionActive]="isAgent() ? !!dailySession() : null"
-      />
-
-      <!-- Accès directs aux opérations principales -->
+      <!-- Period & source context filter (Admin) -->
       <app-business-context-filter
         *ngIf="isAdmin() && displaying()"
         [eyebrow]="'dashboard.filters.eyebrow' | translate"
@@ -113,24 +106,6 @@ interface BusinessAction {
         (periodChange)="setDashboardPeriod($event)"
         (sourceChange)="setDashboardSource($event)"
       />
-
-      <section class="business-actions-strip" *ngIf="displaying()" [@kpiCounter]>
-        <a *ngFor="let action of businessActions(); trackBy: trackByIndex"
-          [routerLink]="action.route" [queryParams]="action.queryParams"
-          [class]="'biz-action ' + action.tone">
-          <b [ngSwitch]="action.icon">
-            <svg *ngSwitchCase="'VEN'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-            <svg *ngSwitchCase="'RET'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-            <svg *ngSwitchCase="'PRD'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><line x1="16.5" y1="9.4" x2="7.5" y2="4.21"/><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
-            <svg *ngSwitchCase="'STK'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
-            <svg *ngSwitchCase="'SAV'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
-            <svg *ngSwitchCase="'QCK'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
-            <svg *ngSwitchCase="'ACT'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-            <svg *ngSwitchCase="'FAC'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="24" height="24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-          </b>
-          <span>{{ action.label }}</span>
-        </a>
-      </section>
 
       <!-- Level 2: Unified stock and operational alerts -->
       <app-smp-alert-banner *ngIf="displaying()"

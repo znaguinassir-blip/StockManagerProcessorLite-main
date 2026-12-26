@@ -38,7 +38,7 @@ interface SupplierEdit {
   active: boolean;
 }
 
-type SupplierTab = 'identity' | 'contacts' | 'products' | 'orders' | 'receptions' | 'documents' | 'activity';
+type SupplierTab = 'overview' | 'purchases' | 'tracking';
 
 interface SupplierReceptionItem {
   id: string;
@@ -391,88 +391,88 @@ interface SupplierProductRef {
       </ng-container>
     </div>
 
-    <!-- HARMONIZED 2-ZONE SUPPLIER FICHE -->
+    <!-- COMPACT SUPPLIER FICHE -->
     <app-smp-detail-panel
       [open]="!!selectedSupplier()"
-      [eyebrow]="'commercial.suppliers.panel_eyebrow' | translate"
+      [eyebrow]="selectedSupplier() ? (('commercial.suppliers.type_label' | translate) + ' · ' + (selectedSupplier()!.code || '—')) : ('commercial.suppliers.panel_eyebrow' | translate)"
       [title]="selectedSupplier()?.name ?? ''"
-      [subtitle]="selectedSupplier() ? selectedSupplier()!.code + (selectedSupplier()!.matriculeFiscal ? ' · ' + selectedSupplier()!.matriculeFiscal : '') : ''"
+      [subtitle]="selectedSupplier()?.matriculeFiscal || ''"
       [closeLabel]="'workspaces.shell.close_panel' | translate"
       width="620px"
       (close)="closePanel()"
     >
       <ng-container *ngIf="selectedSupplier() as s">
-        <app-status-badge
-          panelHeaderActions
-          [label]="(s.active ? 'admin.suppliers.status_active' : 'admin.suppliers.status_inactive') | translate"
-          [tone]="s.active ? 'success' : 'warning'"
-        />
+        <div panelHeaderActions class="pd-head-actions">
+          <app-status-badge
+            [label]="(s.active ? 'admin.suppliers.status_active' : 'admin.suppliers.status_inactive') | translate"
+            [tone]="s.active ? 'success' : 'warning'"
+          />
+          <button type="button" smpButton variant="secondary" size="sm" (click)="editSupplier(s)">
+            <smp-icon name="pencil" size="xs" />
+            {{ 'admin.suppliers.edit' | translate }}
+          </button>
+        </div>
 
-        <!-- ZONE 1: COMPACT SUMMARY -->
-        <section class="pd-summary">
-          <header class="pd-summary-head">
-            <h3>{{ 'commercial.partners.summary_title' | translate }}</h3>
-            <span class="pd-hint" *ngIf="s.city">{{ s.city }}</span>
-          </header>
-          <dl class="pd-meta-grid">
-            <div>
-              <dt>{{ 'admin.suppliers.phone' | translate }}</dt>
-              <dd class="mono">{{ s.phone || '—' }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'admin.suppliers.email' | translate }}</dt>
-              <dd>{{ s.contactEmail || '—' }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'admin.suppliers.code' | translate }}</dt>
-              <dd class="mono">{{ s.code || '—' }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'admin.suppliers.tax_id' | translate }}</dt>
-              <dd class="mono">{{ s.matriculeFiscal || '—' }}</dd>
-            </div>
-          </dl>
-        </section>
-
-        <!-- ZONE 2: DETAILED INFO & BUSINESS HISTORY TABS -->
         <nav class="pd-tabs" role="tablist">
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'identity'" [attr.aria-selected]="activeTab() === 'identity'" (click)="activeTab.set('identity')">
-            {{ 'commercial.suppliers.tab_identity' | translate }}
+          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'overview'" [attr.aria-selected]="activeTab() === 'overview'" (click)="activeTab.set('overview')">
+            {{ 'commercial.suppliers.tab_overview' | translate }}
           </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'contacts'" [attr.aria-selected]="activeTab() === 'contacts'" (click)="activeTab.set('contacts')">
-            {{ 'commercial.suppliers.tab_contacts' | translate }} ({{ s.contacts?.length ?? 0 }})
+          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'purchases'" [attr.aria-selected]="activeTab() === 'purchases'" (click)="activeTab.set('purchases')">
+            {{ 'commercial.suppliers.tab_purchases' | translate }} ({{ linkedInvoices().length + linkedOrders().length }})
           </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'products'" [attr.aria-selected]="activeTab() === 'products'" (click)="activeTab.set('products')">
-            {{ 'commercial.suppliers.tab_products' | translate }} ({{ productReferences().length }})
-          </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'orders'" [attr.aria-selected]="activeTab() === 'orders'" (click)="activeTab.set('orders')">
-            {{ 'commercial.suppliers.tab_orders' | translate }} ({{ linkedOrders().length }})
-          </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'receptions'" [attr.aria-selected]="activeTab() === 'receptions'" (click)="activeTab.set('receptions')">
-            {{ 'commercial.suppliers.tab_receptions' | translate }} ({{ linkedReceptions().length }})
-          </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'documents'" [attr.aria-selected]="activeTab() === 'documents'" (click)="activeTab.set('documents')">
-            {{ 'commercial.suppliers.tab_documents' | translate }} ({{ documentsCount() }})
-          </button>
-          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'activity'" [attr.aria-selected]="activeTab() === 'activity'" (click)="activeTab.set('activity')">
-            {{ 'commercial.suppliers.tab_activity' | translate }} ({{ activityTimeline().length }})
+          <button type="button" role="tab" class="pd-tab-btn" [class.active]="activeTab() === 'tracking'" [attr.aria-selected]="activeTab() === 'tracking'" (click)="activeTab.set('tracking')">
+            {{ 'commercial.suppliers.tab_tracking' | translate }} ({{ productReferences().length + linkedReceptions().length }})
           </button>
         </nav>
 
-        <!-- TAB 1: DETAILED PROFESSIONAL INFO & FLOW -->
-        <ng-container *ngIf="activeTab() === 'identity'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.partners.details_title' | translate }}</h3>
-            </header>
+        <!-- TAB 1: COMPACT OVERVIEW (General, Contact, Professional, Real Activity) -->
+        <div class="pd-sheet" *ngIf="activeTab() === 'overview'">
+          <section class="pd-block">
+            <h3 class="pd-block-title">{{ 'commercial.partners.section_general' | translate }}</h3>
             <dl class="pd-meta-grid">
               <div>
-                <dt>{{ 'commercial.suppliers.address' | translate }}</dt>
-                <dd>{{ s.address || '—' }}</dd>
+                <dt>{{ 'admin.suppliers.name' | translate }}</dt>
+                <dd>{{ s.name || '—' }}</dd>
               </div>
               <div>
-                <dt>{{ 'commercial.suppliers.city' | translate }}</dt>
-                <dd>{{ s.city || '—' }}</dd>
+                <dt>{{ 'admin.suppliers.code' | translate }}</dt>
+                <dd class="mono">{{ s.code || '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'commercial.suppliers.type_label' | translate }}</dt>
+                <dd>{{ 'commercial.suppliers.type_supplier' | translate }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'commercial.common.col_status' | translate }}</dt>
+                <dd>{{ (s.active ? 'admin.suppliers.status_active' : 'admin.suppliers.status_inactive') | translate }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="pd-block">
+            <h3 class="pd-block-title">{{ 'commercial.partners.section_contact' | translate }}</h3>
+            <dl class="pd-meta-grid">
+              <div>
+                <dt>{{ 'admin.suppliers.phone' | translate }}</dt>
+                <dd class="mono">{{ s.phone || '—' }}</dd>
+              </div>
+              <div>
+                <dt>{{ 'admin.suppliers.email' | translate }}</dt>
+                <dd>{{ s.contactEmail || '—' }}</dd>
+              </div>
+              <div class="pd-span-full">
+                <dt>{{ 'commercial.suppliers.address' | translate }}</dt>
+                <dd>{{ fullAddress(s) }}</dd>
+              </div>
+            </dl>
+          </section>
+
+          <section class="pd-block">
+            <h3 class="pd-block-title">{{ 'commercial.suppliers.section_professional' | translate }}</h3>
+            <dl class="pd-meta-grid">
+              <div>
+                <dt>{{ 'admin.suppliers.tax_id' | translate }}</dt>
+                <dd class="mono">{{ s.matriculeFiscal || '—' }}</dd>
               </div>
               <div>
                 <dt>{{ 'commercial.suppliers.payment_terms' | translate }}</dt>
@@ -482,273 +482,190 @@ interface SupplierProductRef {
                 <dt>{{ 'commercial.suppliers.col_last_activity' | translate }}</dt>
                 <dd class="mono">{{ s.lastActivityAt ? (s.lastActivityAt | date:'dd/MM/yyyy') : '—' }}</dd>
               </div>
+              <div *ngIf="primaryContact(s) as pc">
+                <dt>{{ 'commercial.suppliers.primary_contact' | translate }}</dt>
+                <dd>{{ pc.name }}<span class="pd-muted-inline" *ngIf="pc.role"> · {{ pc.role }}</span></dd>
+              </div>
             </dl>
           </section>
 
-          <section class="pd-kpi-row" *ngIf="!panelLoading() && linkedOrders().length > 0">
-            <article class="pd-kpi">
-              <span>{{ 'commercial.suppliers.kpi_orders' | translate }}</span>
-              <strong>{{ linkedOrders().length }}</strong>
-            </article>
-            <article class="pd-kpi">
-              <span>{{ 'commercial.suppliers.kpi_open_orders' | translate }}</span>
-              <strong>{{ openOrdersCount() }}</strong>
-            </article>
-            <article class="pd-kpi primary">
-              <span>{{ 'commercial.suppliers.kpi_orders_total' | translate }}</span>
-              <strong>{{ currencySvc.formatInCurrency(linkedOrdersTotalTtc(), linkedOrdersCurrency()) }}</strong>
-            </article>
-          </section>
-
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.flow_title' | translate }}</h3>
-            </header>
-            <div class="flow-stepper">
-              <a class="flow-step" routerLink="/app/stock/receiving/new" [queryParams]="{ supplierId: s.id }">
-                <span class="step-num">1</span>
-                <strong>{{ 'commercial.suppliers.flow_order' | translate }}</strong>
-                <small>{{ 'commercial.suppliers.flow_order_hint' | translate }}</small>
-              </a>
-              <span class="flow-arrow" aria-hidden="true">→</span>
-              <a class="flow-step" routerLink="/app/stock/receiving" [queryParams]="{ supplierId: s.id }">
-                <span class="step-num">2</span>
-                <strong>{{ 'commercial.suppliers.flow_receive' | translate }}</strong>
-                <small>{{ 'commercial.suppliers.flow_receive_hint' | translate }}</small>
-              </a>
-              <span class="flow-arrow" aria-hidden="true">→</span>
-              <a class="flow-step" routerLink="/app/stock/audit">
-                <span class="step-num">3</span>
-                <strong>{{ 'commercial.suppliers.flow_stock' | translate }}</strong>
-                <small>{{ 'commercial.suppliers.flow_stock_hint' | translate }}</small>
-              </a>
-            </div>
-          </section>
-        </ng-container>
-
-        <!-- TAB 2: CONTACTS -->
-        <ng-container *ngIf="activeTab() === 'contacts'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.contacts_title' | translate }}</h3>
-            </header>
-
-            <p class="pd-empty" *ngIf="!s.contacts || s.contacts.length === 0">
-              {{ 'commercial.suppliers.no_contacts' | translate }}
-            </p>
-
-            <div class="linked-list" *ngIf="s.contacts && s.contacts.length > 0">
-              <div *ngFor="let c of s.contacts" class="linked-row static">
-                <div class="linked-main">
-                  <strong>
-                    {{ c.name }}
-                    <span class="po-badge primary" *ngIf="c.primary">{{ 'commercial.suppliers.primary_contact' | translate }}</span>
-                  </strong>
-                  <small>{{ c.role || '—' }}</small>
-                  <small class="mono">{{ c.phone || '—' }}<ng-container *ngIf="c.email"> · {{ c.email }}</ng-container></small>
-                </div>
-              </div>
-            </div>
-          </section>
-        </ng-container>
-
-        <!-- TAB 3: PURCHASE ORDERS -->
-        <ng-container *ngIf="activeTab() === 'orders'">
-          <section class="pd-kpi-row" *ngIf="!panelLoading() && linkedOrders().length > 0">
-            <article class="pd-kpi">
-              <span>{{ 'commercial.suppliers.kpi_orders' | translate }}</span>
-              <strong>{{ linkedOrders().length }}</strong>
-            </article>
-            <article class="pd-kpi" [class.warning]="openOrdersCount() > 0">
-              <span>{{ 'commercial.suppliers.kpi_open_orders' | translate }}</span>
-              <strong>{{ openOrdersCount() }}</strong>
-            </article>
-            <article class="pd-kpi primary">
-              <span>{{ 'commercial.suppliers.kpi_orders_total' | translate }}</span>
-              <strong>{{ currencySvc.formatInCurrency(linkedOrdersTotalTtc(), linkedOrdersCurrency()) }}</strong>
-            </article>
-          </section>
-
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.linked_orders_title' | translate }}</h3>
-              <a class="pd-inline-link" routerLink="/app/stock/receiving" [queryParams]="{ supplierId: s.id }">
-                {{ 'commercial.suppliers.view_all_orders' | translate }} ↗
-              </a>
-            </header>
-
-            <app-skeleton-list *ngIf="panelLoading()" variant="table-row" [rows]="3" />
-
-            <p class="pd-empty" *ngIf="!panelLoading() && linkedOrders().length === 0">
-              {{ 'commercial.suppliers.no_orders' | translate }}
-            </p>
-
-            <div class="linked-list" *ngIf="!panelLoading() && linkedOrders().length > 0">
-              <a
-                *ngFor="let po of linkedOrders()"
-                class="linked-row"
-                [routerLink]="['/app/stock/receiving', po.id]"
+          <section class="pd-block pd-block-last">
+            <div class="pd-block-head">
+              <h3 class="pd-block-title">{{ 'commercial.suppliers.activity_summary_title' | translate }}</h3>
+              <button
+                *ngIf="!panelLoading() && !invoicesLoading() && hasSupplierActivity()"
+                type="button"
+                class="pd-link-btn"
+                (click)="activeTab.set('purchases')"
               >
-                <div class="linked-main">
-                  <strong class="mono">{{ po.id }}</strong>
-                  <small>
-                    {{ po.locationCode }} · {{ poProgressText(po) }}
-                    <ng-container *ngIf="po.supplierInvoiceRef"> · {{ po.supplierInvoiceRef }}</ng-container>
-                  </small>
-                </div>
-                <div class="linked-side">
-                  <span class="po-badge" [class]="poStatusClass(po.status)">{{ poStatusLabel(po.status) }}</span>
-                  <strong class="mono">{{ currencySvc.formatInCurrency(po.totalTTC ?? 0, po.currency || 'TND') }}</strong>
-                </div>
-              </a>
+                {{ 'commercial.suppliers.view_details' | translate }} ›
+              </button>
             </div>
-          </section>
-        </ng-container>
 
-        <!-- TAB 4: PRODUCT REFERENCES -->
-        <ng-container *ngIf="activeTab() === 'products'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.products_title' | translate }}</h3>
-              <span class="pd-hint">{{ 'commercial.suppliers.products_source_hint' | translate }}</span>
-            </header>
+            <app-skeleton-list *ngIf="panelLoading() || invoicesLoading()" variant="table-row" [rows]="2" />
 
-            <app-skeleton-list *ngIf="panelLoading()" variant="table-row" [rows]="3" />
-
-            <p class="pd-empty" *ngIf="!panelLoading() && productReferences().length === 0">
-              {{ 'commercial.suppliers.no_products' | translate }}
-            </p>
-
-            <div class="linked-list" *ngIf="!panelLoading() && productReferences().length > 0">
-              <div *ngFor="let ref of productReferences()" class="linked-row static">
-                <div class="linked-main">
-                  <strong>{{ ref.productName }}</strong>
-                  <small class="mono">
-                    {{ ref.productSku }} · {{ ref.ordersCount }} {{ 'commercial.suppliers.po_count_short' | translate }}
-                    · {{ ref.totalOrdered }} {{ ref.unit }}
-                  </small>
-                </div>
-                <div class="linked-side">
-                  <span class="po-badge neutral">{{ 'commercial.suppliers.last_price_ht' | translate }}</span>
-                  <strong class="mono">{{ currencySvc.formatInCurrency(ref.lastUnitPriceHT, ref.currency) }}</strong>
-                </div>
+            <div class="pd-metrics-strip" *ngIf="!panelLoading() && !invoicesLoading() && hasSupplierActivity()">
+              <div class="pd-metric" *ngIf="linkedInvoices().length > 0">
+                <span class="pd-metric-val mono">{{ linkedInvoices().length }}</span>
+                <span class="pd-metric-lbl">{{ 'commercial.suppliers.metric_purchase_invoices' | translate }}</span>
+              </div>
+              <div class="pd-metric" *ngIf="linkedInvoices().length > 0">
+                <span class="pd-metric-val mono">{{ currencySvc.format(linkedInvoicesTotalTtc()) }}</span>
+                <span class="pd-metric-lbl">{{ 'commercial.suppliers.metric_purchases_total' | translate }}</span>
+              </div>
+              <div class="pd-metric" *ngIf="linkedOrders().length > 0">
+                <span class="pd-metric-val mono">{{ linkedOrders().length }}</span>
+                <span class="pd-metric-lbl">{{ 'commercial.suppliers.kpi_orders' | translate }}</span>
+              </div>
+              <div class="pd-metric" *ngIf="openOrdersCount() > 0">
+                <span class="pd-metric-val mono">{{ openOrdersCount() }}</span>
+                <span class="pd-metric-lbl">{{ 'commercial.suppliers.kpi_open_orders' | translate }}</span>
               </div>
             </div>
-          </section>
-        </ng-container>
 
-        <!-- TAB 5: RECEPTIONS HISTORY -->
-        <ng-container *ngIf="activeTab() === 'receptions'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.receptions_title' | translate }}</h3>
-              <a class="pd-inline-link" routerLink="/app/stock/audit">
-                {{ 'commercial.suppliers.stock_movements_btn' | translate }} ↗
-              </a>
-            </header>
-
-            <app-skeleton-list *ngIf="panelLoading()" variant="table-row" [rows]="2" />
-
-            <p class="pd-empty" *ngIf="!panelLoading() && linkedReceptions().length === 0">
-              {{ 'commercial.suppliers.no_receptions' | translate }}
+            <p class="pd-empty" *ngIf="!panelLoading() && !invoicesLoading() && !hasSupplierActivity()">
+              {{ 'commercial.suppliers.no_recorded_activity' | translate }}
             </p>
-
-            <div class="linked-list" *ngIf="!panelLoading() && linkedReceptions().length > 0">
-              <div *ngFor="let r of linkedReceptions()" class="linked-row static">
-                <div class="linked-main">
-                  <strong>{{ r.productName }}</strong>
-                  <small class="mono">
-                    {{ r.orderId }} · +{{ r.quantityReceived }} {{ r.unit }}
-                    <ng-container *ngIf="r.factorToBase > 1"> (×{{ r.factorToBase }} = +{{ r.baseQuantityAdded }} {{ r.baseUnit }})</ng-container>
-                    · {{ r.locationCode }}
-                  </small>
-                  <small>{{ r.receivedAt | date:'dd/MM/yyyy HH:mm' }} · {{ r.receivedBy }}</small>
-                </div>
-                <div class="linked-side">
-                  <a class="pd-inline-link" [routerLink]="['/app/stock/receiving', r.orderId]">{{ 'commercial.suppliers.open_po' | translate }}</a>
-                  <a class="pd-inline-link" [routerLink]="['/app/stock/movements', r.productId]">{{ 'commercial.suppliers.view_movement' | translate }} ↗</a>
-                </div>
-              </div>
-            </div>
           </section>
-        </ng-container>
+        </div>
 
-        <!-- TAB 6: PURCHASE INVOICES & DOCUMENT REFS -->
-        <ng-container *ngIf="activeTab() === 'documents'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.linked_invoices_title' | translate }}</h3>
+        <!-- TAB 2: PURCHASE INVOICES, ORDERS & DOCUMENT REFS -->
+        <div class="pd-sheet" *ngIf="activeTab() === 'purchases'">
+          <section class="pd-block">
+            <div class="pd-block-head">
+              <h3 class="pd-block-title">{{ 'commercial.suppliers.linked_invoices_title' | translate }}</h3>
               <a class="pd-inline-link" routerLink="/app/invoices/purchase/create" [queryParams]="{ supplierId: s.id }">
                 + {{ 'commercial.suppliers.new_purchase_invoice' | translate }}
               </a>
-            </header>
-
+            </div>
             <app-skeleton-list *ngIf="invoicesLoading()" variant="table-row" [rows]="2" />
-
             <p class="pd-empty" *ngIf="!invoicesLoading() && linkedInvoices().length === 0">
               {{ 'commercial.suppliers.no_invoices' | translate }}
             </p>
-
-            <div class="linked-list" *ngIf="!invoicesLoading() && linkedInvoices().length > 0">
-              <a
-                *ngFor="let inv of linkedInvoices()"
-                class="linked-row"
-                [routerLink]="['/app/invoices/documents', inv.id]"
-              >
-                <div class="linked-main">
+            <div class="pd-rows" *ngIf="!invoicesLoading() && linkedInvoices().length > 0">
+              <a *ngFor="let inv of linkedInvoices()" class="pd-row-item" [routerLink]="['/app/invoices/documents', inv.id]">
+                <div class="pd-row-main">
                   <strong class="mono">{{ inv.numeroFacture || inv.id }}</strong>
                   <small>{{ inv.dateFacture ? (inv.dateFacture | date:'dd/MM/yyyy') : '—' }} · {{ inv.lignesCount ?? 0 }} L</small>
                 </div>
-                <div class="linked-side">
-                  <span class="po-badge neutral">{{ inv.rawStatus || inv.paymentStatus }}</span>
+                <div class="pd-row-side">
+                  <span class="po-status-text">{{ inv.rawStatus || inv.paymentStatus }}</span>
                   <strong class="mono">{{ currencySvc.format(inv.totalTtc ?? 0) }}</strong>
                 </div>
               </a>
             </div>
           </section>
 
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.order_refs_title' | translate }}</h3>
-            </header>
-
-            <p class="pd-empty" *ngIf="!panelLoading() && poInvoiceRefs().length === 0">
-              {{ 'commercial.suppliers.no_order_refs' | translate }}
+          <section class="pd-block" [class.pd-block-last]="poInvoiceRefs().length === 0">
+            <div class="pd-block-head">
+              <h3 class="pd-block-title">{{ 'commercial.suppliers.linked_orders_title' | translate }}</h3>
+              <a class="pd-inline-link" routerLink="/app/stock/receiving" [queryParams]="{ supplierId: s.id }">
+                {{ 'commercial.suppliers.view_all_orders' | translate }} ›
+              </a>
+            </div>
+            <app-skeleton-list *ngIf="panelLoading()" variant="table-row" [rows]="2" />
+            <p class="pd-empty" *ngIf="!panelLoading() && linkedOrders().length === 0">
+              {{ 'commercial.suppliers.no_orders' | translate }}
             </p>
-
-            <div class="linked-list" *ngIf="!panelLoading() && poInvoiceRefs().length > 0">
-              <a
-                *ngFor="let po of poInvoiceRefs()"
-                class="linked-row"
-                [routerLink]="['/app/stock/receiving', po.id]"
-              >
-                <div class="linked-main">
-                  <strong class="mono">{{ po.supplierInvoiceRef }}</strong>
-                  <small>{{ po.id }} · {{ po.createdAt | date:'dd/MM/yyyy' }}</small>
+            <div class="pd-rows" *ngIf="!panelLoading() && linkedOrders().length > 0">
+              <a *ngFor="let po of linkedOrders()" class="pd-row-item" [routerLink]="['/app/stock/receiving', po.id]">
+                <div class="pd-row-main">
+                  <strong class="mono">{{ po.id }}</strong>
+                  <small>{{ po.locationCode }} · {{ poProgressText(po) }}<ng-container *ngIf="po.supplierInvoiceRef"> · {{ po.supplierInvoiceRef }}</ng-container></small>
                 </div>
-                <div class="linked-side">
-                  <span class="po-badge neutral">{{ 'commercial.suppliers.open_po' | translate }} ↗</span>
+                <div class="pd-row-side">
+                  <span class="po-status-text" [class]="poStatusClass(po.status)">{{ poStatusLabel(po.status) }}</span>
+                  <strong class="mono">{{ currencySvc.formatInCurrency(po.totalTTC ?? 0, po.currency || 'TND') }}</strong>
                 </div>
               </a>
             </div>
           </section>
-        </ng-container>
 
-        <!-- TAB 7: CHRONOLOGICAL ACTIVITY -->
-        <ng-container *ngIf="activeTab() === 'activity'">
-          <section class="pd-section">
-            <header class="pd-section-head">
-              <h3>{{ 'commercial.suppliers.activity_title' | translate }}</h3>
-            </header>
+          <section class="pd-block pd-block-last" *ngIf="poInvoiceRefs().length > 0">
+            <h3 class="pd-block-title">{{ 'commercial.suppliers.order_refs_title' | translate }}</h3>
+            <div class="pd-rows">
+              <a *ngFor="let po of poInvoiceRefs()" class="pd-row-item" [routerLink]="['/app/stock/receiving', po.id]">
+                <div class="pd-row-main">
+                  <strong class="mono">{{ po.supplierInvoiceRef }}</strong>
+                  <small>{{ po.id }} · {{ po.createdAt | date:'dd/MM/yyyy' }}</small>
+                </div>
+                <span class="pd-inline-link">{{ 'commercial.suppliers.open_po' | translate }} ›</span>
+              </a>
+            </div>
+          </section>
+        </div>
 
+        <!-- TAB 3: CONTACTS, PRODUCTS, RECEPTIONS & HISTORY -->
+        <div class="pd-sheet" *ngIf="activeTab() === 'tracking'">
+          <section class="pd-block">
+            <h3 class="pd-block-title">{{ 'commercial.suppliers.contacts_title' | translate }}</h3>
+            <p class="pd-empty" *ngIf="!s.contacts || s.contacts.length === 0">
+              {{ 'commercial.suppliers.no_contacts' | translate }}
+            </p>
+            <div class="pd-rows" *ngIf="s.contacts && s.contacts.length > 0">
+              <div *ngFor="let c of s.contacts" class="pd-row-item static">
+                <div class="pd-row-main">
+                  <strong>{{ c.name }}<span class="pd-muted-inline" *ngIf="c.primary"> · {{ 'commercial.suppliers.primary_contact' | translate }}</span></strong>
+                  <small>{{ c.role || '—' }}</small>
+                  <small class="mono">{{ c.phone || '—' }}<ng-container *ngIf="c.email"> · {{ c.email }}</ng-container></small>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="pd-block">
+            <div class="pd-block-head">
+              <h3 class="pd-block-title">{{ 'commercial.suppliers.products_title' | translate }}</h3>
+              <span class="pd-hint">{{ 'commercial.suppliers.products_source_hint' | translate }}</span>
+            </div>
+            <p class="pd-empty" *ngIf="!panelLoading() && productReferences().length === 0">
+              {{ 'commercial.suppliers.no_products' | translate }}
+            </p>
+            <div class="pd-rows" *ngIf="!panelLoading() && productReferences().length > 0">
+              <div *ngFor="let ref of productReferences()" class="pd-row-item static">
+                <div class="pd-row-main">
+                  <strong>{{ ref.productName }}</strong>
+                  <small class="mono">{{ ref.productSku }} · {{ ref.ordersCount }} {{ 'commercial.suppliers.po_count_short' | translate }} · {{ ref.totalOrdered }} {{ ref.unit }}</small>
+                </div>
+                <div class="pd-row-side">
+                  <span class="pd-hint">{{ 'commercial.suppliers.last_price_ht' | translate }}</span>
+                  <strong class="mono">{{ currencySvc.formatInCurrency(ref.lastUnitPriceHT, ref.currency) }}</strong>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="pd-block">
+            <div class="pd-block-head">
+              <h3 class="pd-block-title">{{ 'commercial.suppliers.receptions_title' | translate }}</h3>
+              <a class="pd-inline-link" routerLink="/app/stock/audit">{{ 'commercial.suppliers.stock_movements_btn' | translate }} ›</a>
+            </div>
+            <p class="pd-empty" *ngIf="!panelLoading() && linkedReceptions().length === 0">
+              {{ 'commercial.suppliers.no_receptions' | translate }}
+            </p>
+            <div class="pd-rows" *ngIf="!panelLoading() && linkedReceptions().length > 0">
+              <div *ngFor="let r of linkedReceptions()" class="pd-row-item static">
+                <div class="pd-row-main">
+                  <strong>{{ r.productName }}</strong>
+                  <small class="mono">{{ r.orderId }} · +{{ r.quantityReceived }} {{ r.unit }} · {{ r.locationCode }}</small>
+                  <small>{{ r.receivedAt | date:'dd/MM/yyyy HH:mm' }} · {{ r.receivedBy }}</small>
+                </div>
+                <div class="pd-row-side">
+                  <a class="pd-inline-link" [routerLink]="['/app/stock/receiving', r.orderId]">{{ 'commercial.suppliers.open_po' | translate }}</a>
+                  <a class="pd-inline-link" [routerLink]="['/app/stock/movements', r.productId]">{{ 'commercial.suppliers.view_movement' | translate }} ›</a>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="pd-block pd-block-last">
+            <h3 class="pd-block-title">{{ 'commercial.suppliers.activity_title' | translate }}</h3>
             <p class="pd-empty" *ngIf="activityTimeline().length === 0">
               {{ 'commercial.suppliers.no_activity' | translate }}
             </p>
-
-            <div class="activity-list" *ngIf="activityTimeline().length > 0">
-              <div *ngFor="let ev of activityTimeline()" class="activity-row" [class]="ev.kind">
-                <span class="activity-dot" aria-hidden="true"></span>
-                <div class="activity-body">
+            <div class="pd-rows" *ngIf="activityTimeline().length > 0">
+              <div *ngFor="let ev of activityTimeline()" class="pd-row-item static">
+                <div class="pd-row-main">
                   <strong>{{ ev.title }}</strong>
                   <small>{{ ev.timestamp | date:'dd/MM/yyyy HH:mm' }} · {{ ev.meta }}</small>
                 </div>
@@ -756,17 +673,13 @@ interface SupplierProductRef {
               </div>
             </div>
           </section>
-        </ng-container>
+        </div>
 
         <ng-container panelFooter>
           <a smpButton variant="ghost" size="sm" routerLink="/app/invoices/documents" [queryParams]="{ tab: 'purchases' }">
             <smp-icon name="file-text" size="xs" />
             {{ 'commercial.suppliers.tab_documents' | translate }}
           </a>
-          <button type="button" smpButton variant="secondary" size="sm" (click)="editSupplier(s)">
-            <smp-icon name="pencil" size="xs" />
-            {{ 'admin.suppliers.edit' | translate }}
-          </button>
           <button
             type="button"
             smpButton
@@ -825,41 +738,50 @@ interface SupplierProductRef {
       .cell-orders { font-size: 0.84rem; color: var(--smp-text); font-variant-numeric: tabular-nums; }
       .orders-sub { font-size: 0.72rem; font-weight: 600; color: var(--smp-primary); }
 
-      /* Procurement flow stepper */
-      .flow-stepper { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; align-items: center; gap: 6px; }
-      .flow-step { display: grid; gap: 2px; padding: 9px 10px; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-sm, 8px); background: var(--smp-surface-soft); text-decoration: none; color: inherit; transition: border-color 0.12s, background 0.12s; }
-      .flow-step:hover { border-color: var(--smp-primary); background: var(--smp-surface); }
-      .step-num { display: inline-grid; place-items: center; width: 19px; height: 19px; border-radius: 999px; background: var(--smp-primary-soft); color: var(--smp-primary); font-size: 0.68rem; font-weight: 800; }
-      .flow-step strong { font-size: 0.78rem; color: var(--smp-text); }
-      .flow-step small { font-size: 0.68rem; color: var(--smp-muted); }
-      .flow-arrow { color: var(--smp-muted); font-weight: 700; font-size: 0.9rem; }
+      .pd-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .pd-sheet { display: grid; border: 1px solid var(--smp-border); border-radius: var(--smp-radius-md, 10px); background: var(--smp-surface); overflow: hidden; }
+      .pd-block { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--smp-border-soft, var(--smp-border)); }
+      .pd-block.pd-block-last { border-bottom: none; }
+      .pd-block-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+      .pd-block-title { margin: 0; font-size: 0.78rem; font-weight: 700; color: var(--smp-muted); }
+      .pd-span-full { grid-column: 1 / -1; }
+      .pd-muted-inline { color: var(--smp-muted); font-weight: 500; }
+      .pd-link-btn { border: 0; background: transparent; padding: 0; color: var(--smp-primary); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
+      .pd-link-btn:hover { text-decoration: underline; }
 
-      .po-badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 0.66rem; font-weight: 700; }
-      .po-badge.success { background: var(--smp-success-soft); color: var(--smp-success-deep, var(--smp-success)); }
-      .po-badge.warning { background: var(--smp-warning-soft); color: var(--smp-warning-deep, var(--smp-warning)); }
-      .po-badge.primary { background: var(--smp-primary-soft); color: var(--smp-primary); }
-      .po-badge.danger { background: var(--smp-danger-soft); color: var(--smp-danger); }
-      .po-badge.neutral { background: var(--smp-surface); border: 1px solid var(--smp-border); color: var(--smp-muted); }
+      .pd-metrics-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; padding-top: 2px; }
+      .pd-metric { display: grid; gap: 2px; min-width: 0; }
+      .pd-metric-val { font-size: 1.25rem; font-weight: 800; color: var(--smp-text); line-height: 1.15; }
+      .pd-metric-lbl { font-size: 0.74rem; color: var(--smp-muted); }
 
-      .activity-list { display: grid; gap: 8px; }
-      .activity-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: start; gap: 10px; padding: 9px 11px; border: 1px solid var(--smp-border-soft); border-radius: var(--smp-radius-sm, 8px); background: var(--smp-surface-soft); }
-      .activity-dot { width: 8px; height: 8px; border-radius: 999px; background: var(--smp-muted); margin-top: 5px; }
-      .activity-row.order .activity-dot { background: var(--smp-primary); }
-      .activity-row.reception .activity-dot { background: var(--smp-success); }
-      .activity-body { display: grid; gap: 2px; min-width: 0; }
-      .activity-body strong { font-size: 0.82rem; color: var(--smp-text); }
-      .activity-body small { font-size: 0.72rem; color: var(--smp-muted); }
+      .pd-rows { display: grid; }
+      .pd-row-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--smp-border-soft, var(--smp-border)); text-decoration: none; color: inherit; }
+      .pd-row-item:first-child { padding-top: 2px; }
+      .pd-row-item:last-child { border-bottom: none; padding-bottom: 2px; }
+      .pd-row-item:not(.static):hover strong { color: var(--smp-primary); }
+      .pd-row-main { display: grid; gap: 2px; min-width: 0; }
+      .pd-row-main strong { font-size: 0.84rem; font-weight: 600; color: var(--smp-text); }
+      .pd-row-main small { font-size: 0.74rem; color: var(--smp-muted); overflow-wrap: anywhere; }
+      .pd-row-side { display: grid; justify-items: end; gap: 2px; flex: 0 0 auto; }
+      .pd-row-side strong { font-size: 0.84rem; font-weight: 700; color: var(--smp-text); }
 
-      :host-context(html[dir='rtl']) .flow-arrow { transform: scaleX(-1); }
+      .po-status-text { font-size: 0.72rem; font-weight: 600; color: var(--smp-muted); }
+      .po-status-text.success { color: var(--smp-success-deep, var(--smp-success)); }
+      .po-status-text.warning { color: var(--smp-warning-deep, var(--smp-warning)); }
+      .po-status-text.primary { color: var(--smp-primary); }
+      .po-status-text.danger { color: var(--smp-danger); }
+
+      :host-context(html[dir='rtl']) .pd-row-side { justify-items: start; }
 
       @media (max-width: 1080px) {
         .table-row { grid-template-columns: minmax(160px, 1.4fr) minmax(90px, 0.7fr) minmax(85px, 0.6fr) minmax(85px, 0.6fr) auto; }
         .table-row.head > span:nth-child(2), .table-row:not(.head) > span:nth-child(2),
         .table-row.head > span:nth-child(5), .table-row:not(.head) > span:nth-child(5) { display: none; }
       }
-      @media (max-width: 768px) {
-        .flow-stepper { grid-template-columns: 1fr; }
-        .flow-arrow { display: none; }
+      @media (max-width: 640px) {
+        .pd-head-actions { width: 100%; justify-content: flex-start; }
+        .pd-row-item { flex-direction: column; align-items: flex-start; }
+        .pd-row-side { justify-items: start; }
       }
     `,
   ],
@@ -890,7 +812,7 @@ export class AdminSuppliersPage implements OnInit {
   readonly PAGE_SIZE = 20;
 
   readonly selectedSupplier = signal<SupplierResponse | null>(null);
-  readonly activeTab = signal<SupplierTab>('identity');
+  readonly activeTab = signal<SupplierTab>('overview');
   readonly linkedOrders = signal<PurchaseOrderResponse[]>([]);
   readonly linkedInvoices = signal<InvoiceSummary[]>([]);
   readonly panelLoading = signal(false);
@@ -920,6 +842,24 @@ export class AdminSuppliersPage implements OnInit {
   readonly linkedOrdersCurrency = computed(() =>
     this.linkedOrders().find((po) => !!po.currency)?.currency || this.currencySvc.currency || 'TND',
   );
+
+  readonly linkedInvoicesTotalTtc = computed(() =>
+    this.linkedInvoices().reduce((sum, inv) => sum + Number(inv.totalTtc ?? 0), 0),
+  );
+
+  readonly hasSupplierActivity = computed(() =>
+    this.linkedInvoices().length > 0 || this.linkedOrders().length > 0,
+  );
+
+  fullAddress(s: SupplierResponse): string {
+    const parts = [s.address?.trim(), s.city?.trim()].filter(Boolean);
+    return parts.length > 0 ? parts.join(', ') : '—';
+  }
+
+  primaryContact(s: SupplierResponse) {
+    const list = s.contacts ?? [];
+    return list.find((c) => c.primary) ?? list[0] ?? null;
+  }
 
   readonly productReferences = computed<SupplierProductRef[]>(() => {
     const map = new Map<string, SupplierProductRef>();
@@ -1099,7 +1039,7 @@ export class AdminSuppliersPage implements OnInit {
 
   openPanel(s: SupplierResponse): void {
     this.selectedSupplier.set(s);
-    this.activeTab.set('identity');
+    this.activeTab.set('overview');
     this.linkedOrders.set([]);
     this.linkedInvoices.set([]);
     this.panelLoading.set(true);

@@ -9,12 +9,21 @@ import { AuthSessionService } from '../../../core/services/auth-session.service'
 import { UserContextService } from '../../../core/services/user-context.service';
 import { WorkspaceHubService, WorkspaceHubSummary } from '../../../core/services/workspace-hub.service';
 
-interface ModuleCard {
+interface ModuleLink {
   labelKey: string;
   descKey: string;
   route: string;
   roles: Array<'ADMIN' | 'AGENT'>;
-  tone: string;
+}
+
+interface ModuleGroup {
+  id: string;
+  titleKey: string;
+  descKey: string;
+  primaryRoute?: string;
+  primaryLabelKey?: string;
+  roles: Array<'ADMIN' | 'AGENT'>;
+  items: ModuleLink[];
 }
 
 @Component({
@@ -23,93 +32,226 @@ interface ModuleCard {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [CommonModule, RouterLink, TranslatePipe, PageHeaderComponent],
   template: `
-    <app-page-header
-      [eyebrow]="'workspaces.entreprise.title' | translate"
-      [title]="'workspaces.entreprise.overview_title' | translate"
-      [description]="'workspaces.entreprise.desc' | translate"
-    >
-      <a class="smp-action-primary" [routerLink]="saleRoute()">
-        {{ (saleRequiresSession() ? 'workspaces.shell.open_session_cta' : 'workspaces.entreprise.cta_new_sale') | translate }}
-      </a>
-      <a *ngIf="isAdmin()" class="smp-action-secondary" routerLink="/app/stock/receiving/new">{{ 'workspaces.entreprise.cta_new_purchase' | translate }}</a>
-    </app-page-header>
+    <div class="entreprise-page">
+      <app-page-header
+        [eyebrow]="'workspaces.entreprise.title' | translate"
+        [title]="'workspaces.entreprise.overview_title' | translate"
+        [description]="'workspaces.entreprise.desc' | translate"
+      >
+        <a class="smp-action-primary" [routerLink]="saleRoute()">
+          {{ (saleRequiresSession() ? 'workspaces.shell.open_session_cta' : 'workspaces.entreprise.cta_new_sale') | translate }}
+        </a>
+        <a *ngIf="isAdmin()" class="smp-action-secondary" routerLink="/app/stock/receiving/new">{{ 'workspaces.entreprise.cta_new_purchase' | translate }}</a>
+      </app-page-header>
 
-    <section class="kpi-strip" *ngIf="summary() as s">
-      <div class="kpi-tile">
-        <span>{{ 'workspaces.entreprise.m_invoices' | translate }}</span>
-        <strong>{{ s.enterprise.totalInvoices }}</strong>
-      </div>
-      <div class="kpi-tile">
-        <span>{{ 'workspaces.entreprise.m_pending' | translate }}</span>
-        <strong [class.warn]="s.enterprise.pendingInvoices > 0">{{ s.enterprise.pendingInvoices }}</strong>
-      </div>
-      <div class="kpi-tile">
-        <span>{{ 'workspaces.entreprise.m_customers' | translate }}</span>
-        <strong>{{ s.enterprise.customersCount }}</strong>
-      </div>
-      <div class="kpi-tile">
-        <span>{{ 'workspaces.entreprise.m_suppliers' | translate }}</span>
-        <strong>{{ s.enterprise.suppliersCount }}</strong>
-      </div>
-    </section>
+      <section class="kpi-strip" *ngIf="summary() as s" [class.agent-grid]="!isAdmin()">
+        <a class="kpi-cell" routerLink="/app/invoices/history">
+          <span>{{ 'workspaces.entreprise.m_invoices' | translate }}</span>
+          <strong>{{ s.enterprise.totalInvoices }}</strong>
+        </a>
+        <a class="kpi-cell" routerLink="/app/invoices/history">
+          <span>{{ 'workspaces.entreprise.m_pending' | translate }}</span>
+          <strong [class.warn]="s.enterprise.pendingInvoices > 0">{{ s.enterprise.pendingInvoices }}</strong>
+        </a>
+        <a *ngIf="isAdmin()" class="kpi-cell" routerLink="/app/admin/customers">
+          <span>{{ 'workspaces.entreprise.m_customers' | translate }}</span>
+          <strong>{{ s.enterprise.customersCount }}</strong>
+        </a>
+        <a *ngIf="isAdmin()" class="kpi-cell" routerLink="/app/admin/suppliers">
+          <span>{{ 'workspaces.entreprise.m_suppliers' | translate }}</span>
+          <strong>{{ s.enterprise.suppliersCount }}</strong>
+        </a>
+      </section>
 
-    <section class="cards-grid">
-      <a *ngFor="let card of visibleCards()" [routerLink]="card.route === '/app/invoices/sale' ? saleRoute() : card.route" class="module-card" [ngClass]="card.tone">
-        <strong>{{ card.labelKey | translate }}</strong>
-        <p>{{ card.descKey | translate }}</p>
-      </a>
-    </section>
+      <div class="groups-stack">
+        <section *ngFor="let grp of visibleGroups()" class="group-panel">
+          <header class="group-head">
+            <div>
+              <h2>{{ grp.titleKey | translate }}</h2>
+              <p>{{ grp.descKey | translate }}</p>
+            </div>
+            <a *ngIf="grp.primaryRoute && grp.primaryLabelKey" [routerLink]="grp.primaryRoute" class="group-cta">
+              {{ grp.primaryLabelKey | translate }} ›
+            </a>
+          </header>
+
+          <div class="group-links">
+            <a
+              *ngFor="let item of grp.items"
+              [routerLink]="item.route === '/app/invoices/sale' ? saleRoute() : item.route"
+              class="module-row"
+            >
+              <span class="module-copy">
+                <strong>{{ item.labelKey | translate }}</strong>
+                <small>{{ item.descKey | translate }}</small>
+              </span>
+              <span class="row-arrow" aria-hidden="true">›</span>
+            </a>
+          </div>
+        </section>
+      </div>
+    </div>
   `,
   styles: [`
+    .entreprise-page {
+      max-width: 1320px;
+      margin: 0 auto;
+      display: grid;
+      gap: 18px;
+      padding-bottom: 24px;
+    }
+
     .kpi-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
-    }
-    .kpi-tile {
-      padding: 16px;
-      border-radius: 16px;
-      background: var(--smp-surface);
       border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      overflow: hidden;
+    }
+    .kpi-strip.agent-grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .kpi-cell {
+      padding: 13px 16px;
       display: grid;
       gap: 4px;
-    }
-    .kpi-tile span { font-size: 0.76rem; color: var(--smp-muted); font-weight: 700; }
-    .kpi-tile strong { font-size: 1.5rem; font-weight: 900; color: var(--smp-text); }
-    .kpi-tile strong.warn { color: var(--smp-warning-deep, #b45309); }
-
-    .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 14px;
-    }
-    .module-card {
       text-decoration: none;
       color: inherit;
-      padding: 18px;
-      border-radius: 16px;
-      background: var(--smp-surface);
-      border: 1px solid var(--smp-border);
-      border-inline-start: 4px solid var(--smp-primary);
-      display: grid;
-      gap: 6px;
-      transition: transform 0.14s ease, box-shadow 0.14s ease;
+      border-inline-end: 1px solid var(--smp-border-soft, var(--smp-border));
+      transition: background 0.14s ease;
     }
-    .module-card:hover { transform: translateY(-2px); box-shadow: var(--smp-shadow-sm); }
-    .module-card.success { border-inline-start-color: #10b981; }
-    .module-card.warning { border-inline-start-color: #f59e0b; }
-    .module-card.violet { border-inline-start-color: #7c3aed; }
-    .module-card.slate { border-inline-start-color: #64748b; }
-    .module-card strong { font-size: 1rem; font-weight: 800; color: var(--smp-text); }
-    .module-card p { margin: 0; font-size: 0.84rem; color: var(--smp-text-secondary); line-height: 1.4; }
+    .kpi-cell:last-child {
+      border-inline-end: none;
+    }
+    .kpi-cell:hover {
+      background: var(--smp-surface-soft);
+    }
+    .kpi-cell span {
+      font-size: 0.76rem;
+      color: var(--smp-muted);
+      font-weight: 600;
+    }
+    .kpi-cell strong {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--smp-text);
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-cell strong.warn {
+      color: var(--smp-warning-deep, var(--smp-warning));
+    }
 
-    @media (max-width: 1024px) {
-      .kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .groups-stack {
+      display: grid;
+      gap: 16px;
     }
-    @media (max-width: 600px) {
-      .kpi-strip, .cards-grid { grid-template-columns: 1fr; }
+    .group-panel {
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-md);
+      background: var(--smp-surface);
+      overflow: hidden;
+    }
+    .group-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+    }
+    .group-head h2 {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--smp-text);
+    }
+    .group-head p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--smp-muted);
+    }
+    .group-cta {
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--smp-primary);
+      text-decoration: none;
+      white-space: nowrap;
+      flex: 0 0 auto;
+    }
+    .group-cta:hover {
+      text-decoration: underline;
+    }
+
+    .group-links {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .module-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      text-decoration: none;
+      color: inherit;
+      border-inline-end: 1px solid var(--smp-border-soft, var(--smp-border));
+      border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+      transition: background 0.14s ease;
+      min-width: 0;
+    }
+    .module-row:nth-child(2n) {
+      border-inline-end: none;
+    }
+    .module-row:hover {
+      background: var(--smp-surface-soft);
+    }
+    .module-copy {
+      display: grid;
+      gap: 2px;
+      min-width: 0;
+    }
+    .module-copy strong {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--smp-text);
+    }
+    .module-copy small {
+      font-size: 0.78rem;
+      color: var(--smp-muted);
+      line-height: 1.35;
+    }
+    .row-arrow {
+      color: var(--smp-muted);
+      font-size: 1.2rem;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+    :host-context(html[dir='rtl']) .row-arrow {
+      transform: scaleX(-1);
+    }
+
+    @media (max-width: 900px) {
+      .kpi-strip {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .kpi-cell:nth-child(2n) {
+        border-inline-end: none;
+      }
+      .kpi-cell:nth-child(-n + 2) {
+        border-bottom: 1px solid var(--smp-border-soft, var(--smp-border));
+      }
+      .group-links {
+        grid-template-columns: 1fr;
+      }
+      .module-row {
+        border-inline-end: none !important;
+      }
+    }
+    @media (max-width: 560px) {
+      .group-head {
+        flex-direction: column;
+      }
     }
   `],
 })
@@ -128,24 +270,59 @@ export class WorkspaceEntreprisePage implements OnInit {
     this.saleRequiresSession() ? '/app/pos-management/daily-session' : '/app/invoices/sale',
   );
 
-  private readonly cards: ModuleCard[] = [
-    { labelKey: 'workspaces.entreprise.nav.sales', descKey: 'workspaces.entreprise.cards.sales', route: '/app/invoices/sale', roles: ['ADMIN', 'AGENT'], tone: 'success' },
-    { labelKey: 'workspaces.entreprise.nav.invoices', descKey: 'workspaces.entreprise.cards.invoices', route: '/app/invoices/history', roles: ['ADMIN', 'AGENT'], tone: 'primary' },
-    { labelKey: 'workspaces.entreprise.nav.documents', descKey: 'workspaces.entreprise.cards.receipts', route: '/app/invoices/documents', roles: ['ADMIN', 'AGENT'], tone: 'slate' },
-    { labelKey: 'nav.invoiceReturns', descKey: 'workspaces.entreprise.cards.returns', route: '/app/invoices/returns', roles: ['ADMIN', 'AGENT'], tone: 'warning' },
-    { labelKey: 'workspaces.entreprise.nav.purchases', descKey: 'workspaces.entreprise.cards.purchases', route: '/app/stock/receiving', roles: ['ADMIN'], tone: 'warning' },
-    { labelKey: 'workspaces.entreprise.nav.suppliers', descKey: 'workspaces.entreprise.cards.suppliers', route: '/app/admin/suppliers', roles: ['ADMIN'], tone: 'violet' },
-    { labelKey: 'workspaces.entreprise.nav.customers', descKey: 'workspaces.entreprise.cards.customers', route: '/app/admin/customers', roles: ['ADMIN'], tone: 'primary' },
-    { labelKey: 'nav.adminServices', descKey: 'workspaces.entreprise.cards.services', route: '/app/admin/services', roles: ['ADMIN'], tone: 'slate' },
-    { labelKey: 'workspaces.entreprise.nav.company', descKey: 'workspaces.entreprise.cards.company', route: '/app/settings/company', roles: ['ADMIN'], tone: 'success' },
-    { labelKey: 'nav.users', descKey: 'workspaces.entreprise.cards.users', route: '/app/users', roles: ['ADMIN'], tone: 'violet' },
-    { labelKey: 'nav.company_stamp', descKey: 'workspaces.entreprise.cards.stamp', route: '/app/settings/stamp', roles: ['ADMIN'], tone: 'slate' },
-    { labelKey: 'nav.company_peripherals', descKey: 'workspaces.entreprise.cards.peripherals', route: '/app/settings', roles: ['ADMIN'], tone: 'primary' },
+  private readonly groups: ModuleGroup[] = [
+    {
+      id: 'sales',
+      titleKey: 'workspaces.entreprise.sections.sales_title',
+      descKey: 'workspaces.entreprise.sections.sales_desc',
+      primaryRoute: '/app/invoices/sale',
+      primaryLabelKey: 'workspaces.entreprise.cta_new_sale',
+      roles: ['ADMIN', 'AGENT'],
+      items: [
+        { labelKey: 'workspaces.entreprise.nav.sales', descKey: 'workspaces.entreprise.cards.sales', route: '/app/invoices/sale', roles: ['ADMIN', 'AGENT'] },
+        { labelKey: 'workspaces.entreprise.nav.invoices', descKey: 'workspaces.entreprise.cards.invoices', route: '/app/invoices/history', roles: ['ADMIN', 'AGENT'] },
+        { labelKey: 'workspaces.entreprise.nav.documents', descKey: 'workspaces.entreprise.cards.receipts', route: '/app/invoices/documents', roles: ['ADMIN', 'AGENT'] },
+        { labelKey: 'nav.invoiceReturns', descKey: 'workspaces.entreprise.cards.returns', route: '/app/invoices/returns', roles: ['ADMIN', 'AGENT'] },
+      ],
+    },
+    {
+      id: 'purchases',
+      titleKey: 'workspaces.entreprise.sections.purchases_title',
+      descKey: 'workspaces.entreprise.sections.purchases_desc',
+      primaryRoute: '/app/stock/receiving',
+      primaryLabelKey: 'workspaces.entreprise.cta_new_purchase',
+      roles: ['ADMIN'],
+      items: [
+        { labelKey: 'workspaces.entreprise.nav.purchases', descKey: 'workspaces.entreprise.cards.purchases', route: '/app/stock/receiving', roles: ['ADMIN'] },
+        { labelKey: 'workspaces.entreprise.nav.suppliers', descKey: 'workspaces.entreprise.cards.suppliers', route: '/app/admin/suppliers', roles: ['ADMIN'] },
+        { labelKey: 'commercial.purchases.new_invoice_btn', descKey: 'workspaces.entreprise.cards.purchase_invoice', route: '/app/invoices/purchase/create', roles: ['ADMIN'] },
+        { labelKey: 'workspaces.entreprise.nav.customers', descKey: 'workspaces.entreprise.cards.customers', route: '/app/admin/customers', roles: ['ADMIN'] },
+      ],
+    },
+    {
+      id: 'company',
+      titleKey: 'workspaces.entreprise.sections.company_title',
+      descKey: 'workspaces.entreprise.sections.company_desc',
+      roles: ['ADMIN'],
+      items: [
+        { labelKey: 'nav.adminServices', descKey: 'workspaces.entreprise.cards.services', route: '/app/admin/services', roles: ['ADMIN'] },
+        { labelKey: 'workspaces.entreprise.nav.company', descKey: 'workspaces.entreprise.cards.company', route: '/app/settings/company', roles: ['ADMIN'] },
+        { labelKey: 'nav.users', descKey: 'workspaces.entreprise.cards.users', route: '/app/users', roles: ['ADMIN'] },
+        { labelKey: 'nav.company_stamp', descKey: 'workspaces.entreprise.cards.stamp', route: '/app/settings/stamp', roles: ['ADMIN'] },
+        { labelKey: 'nav.company_peripherals', descKey: 'workspaces.entreprise.cards.peripherals', route: '/app/settings', roles: ['ADMIN'] },
+      ],
+    },
   ];
 
-  readonly visibleCards = computed(() => {
+  readonly visibleGroups = computed(() => {
     const role = this.session.role();
-    return role ? this.cards.filter((c) => c.roles.includes(role)) : [];
+    if (!role) return [];
+    return this.groups
+      .filter((g) => g.roles.includes(role))
+      .map((g) => ({
+        ...g,
+        items: g.items.filter((i) => i.roles.includes(role)),
+      }));
   });
 
   ngOnInit(): void {
