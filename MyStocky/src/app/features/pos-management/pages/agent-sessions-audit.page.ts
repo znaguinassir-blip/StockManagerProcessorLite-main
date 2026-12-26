@@ -163,22 +163,23 @@ import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component'
   `,
   styles: [`
     .kpi-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px;margin-bottom:16px}
-    .filters{display:grid;grid-template-columns:1.1fr 150px 1fr 135px 145px 135px 135px auto;gap:var(--smp-space-3);align-items:end;margin-bottom:16px;padding:16px}
+    .filters{display:grid;grid-template-columns:minmax(180px,1.2fr) repeat(6,minmax(120px,1fr)) auto;gap:var(--smp-space-3);align-items:end;margin-bottom:16px;padding:16px;min-width:0}
+    .filters>*{min-width:0}
     .filters h3,.table-head h3{margin:7px 0 0;letter-spacing:-.04em}
-    label{display:grid;gap:7px;color:var(--smp-muted);font-size:.82rem;font-weight:850}
-    input,select{border:1px solid var(--smp-border);border-radius:14px;padding:11px 12px;background:var(--smp-surface-soft);color:var(--smp-text);font-weight:800;outline:0}
-    .table-card{padding:var(--smp-space-4);display:grid;gap:10px}
-    .table-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+    label{display:grid;gap:7px;color:var(--smp-muted);font-size:.82rem;font-weight:850;min-width:0}
+    input,select{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--smp-border);border-radius:14px;padding:10px 12px;background:var(--smp-surface-soft);color:var(--smp-text);font-weight:800;outline:0}
+    .table-card{padding:var(--smp-space-4);display:grid;gap:10px;min-width:0;overflow-x:auto}
+    .table-head{display:flex;justify-content:space-between;align-items:flex-start;gap:14px;flex-wrap:wrap}
     .table-head small,.agent small{color:var(--smp-muted)}
-    .agent-table{display:grid;grid-template-columns:1.35fr 120px 150px 90px 90px 80px 130px 105px 100px;gap:10px;align-items:center}
-    .head{color:var(--smp-muted);font-size:.76rem;font-weight:950;text-transform:uppercase;letter-spacing:.04em;padding:0 10px}
-    .row{border:1px solid var(--smp-border);border-radius:16px;background:var(--smp-surface-soft);padding:11px 10px}
-    .agent{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:center;min-width:0}
-    .agent b{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;background:var(--smp-role-soft,var(--smp-primary-soft));color:var(--smp-role-accent,var(--smp-primary))}
+    .agent-table{display:grid;grid-template-columns:minmax(170px,1.35fr) 96px 122px 66px 66px 62px 108px 94px minmax(88px,auto);gap:10px;align-items:center;min-width:0}
+    .head{color:var(--smp-muted);font-size:.74rem;font-weight:900;text-transform:uppercase;letter-spacing:.04em;padding:0 10px}
+    .row{border:1px solid var(--smp-border);border-radius:14px;background:var(--smp-surface-soft);padding:11px 10px;min-width:0}
+    .agent{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:center;min-width:0}
+    .agent b{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:var(--smp-role-soft,var(--smp-primary-soft));color:var(--smp-role-accent,var(--smp-primary));flex-shrink:0}
     .agent strong,.agent small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .status{justify-self:start;border-radius:999px;padding:7px 10px;font-size:.76rem;border:1px solid transparent}
-    .status.present{background:var(--smp-success-soft);color:var(--smp-success)}
-    .status.absent{background:var(--smp-warning-soft);color:var(--smp-warning)}
+    .status{justify-self:start;border-radius:999px;padding:6px 9px;font-size:.74rem;border:1px solid transparent;white-space:nowrap}
+    .status.present{background:var(--smp-success-soft);color:var(--smp-success-text)}
+    .status.absent{background:var(--smp-warning-soft);color:var(--smp-warning-text)}
     .status.suspended{background:var(--smp-danger-soft);color:var(--smp-danger)}
     .status.disabled{background:var(--smp-surface);color:var(--smp-muted);border-color:var(--smp-border)}
     .row-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;flex-wrap:wrap}
@@ -186,8 +187,13 @@ import { StatusBadgeComponent } from '../../../shared/ui/status-badge.component'
     .pager button{border:1px solid var(--smp-border);border-radius:12px;background:var(--smp-surface);color:var(--smp-text);padding:9px 12px;font-weight:850}
     .pager button:disabled{opacity:.5}
     .error{color:var(--smp-danger);font-weight:850}
-    @media(max-width:1300px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}.filters{grid-template-columns:repeat(2,minmax(0,1fr))}.filters>div{grid-column:1/-1}.agent-table{grid-template-columns:1fr}.head{display:none}.row{gap:8px}.row>*{justify-self:stretch}}
-    @media(max-width:760px){.kpi-row,.filters{grid-template-columns:1fr}}
+    @media(max-width:1480px){.filters{grid-template-columns:repeat(4,minmax(0,1fr))}.filters>div{grid-column:1/-1}}
+    @media(max-width:1280px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media(max-width:1180px){.agent-table{grid-template-columns:repeat(2,minmax(0,1fr))}.head{display:none}.row{gap:8px}.row .agent,.row .row-actions{grid-column:1/-1}.row .row-actions{justify-content:flex-start}}
+    @media(max-width:1023px){.filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:768px){.kpi-row{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:600px){.filters,.agent-table{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:420px){.kpi-row{grid-template-columns:minmax(0,1fr)}}
   `],
 })
 export class AgentSessionsAuditPage implements OnInit {

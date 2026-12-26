@@ -210,7 +210,7 @@ type DetailTab = 'summary' | 'invoices' | 'payments' | 'returns' | 'activity' | 
                 {{ invoice.type | smpEnum:'invoice_type' }} · {{ invoice.statut | smpEnum:'invoice_status' }}
                 <ng-container *ngIf="invoice.origin"> · {{ invoice.origin }}</ng-container>
                 <ng-container *ngIf="invoice.statut === 'PAYEE' && invoice.id">
-                  · <a class="inline-doc-link no-print" routerLink="/app/invoices/receipts">{{ 'pos_management.session_detail.open_receipt' | translate }}</a>
+                  · <a class="inline-doc-link no-print" [routerLink]="['/app/invoices/documents', invoice.id]">{{ 'pos_management.session_detail.open_receipt' | translate }}</a>
                 </ng-container>
               </small>
             </div>

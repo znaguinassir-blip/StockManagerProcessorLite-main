@@ -6,7 +6,7 @@
     "MyStocky"
   ],
   "scripts": {
-    "build": "cd MyStocky && ./node_modules/.bin/ng build",
+    "build": "node -e \"require('child_process').execSync('./node_modules/.bin/ng build', { cwd: 'MyStocky', stdio: 'inherit' })\"",
     "dev": "node server.cjs",
     "start": "node server.cjs"
   },

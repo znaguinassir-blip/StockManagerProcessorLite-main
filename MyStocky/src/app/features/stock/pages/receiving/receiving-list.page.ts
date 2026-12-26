@@ -9,6 +9,7 @@ import { EmptyStateComponent } from '../../../../shared/ui/empty-state.component
 import { ErrorStateComponent } from '../../../../shared/ui/error-state.component';
 import { PageHeaderComponent } from '../../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../../shared/ui/skeleton-list.component';
+import { SmpPaginationComponent } from '../../../../shared/ui/smp-pagination.component';
 import { PurchaseOrderLineResponse, PurchaseOrderResponse, PurchaseOrderStatus, SupplierResponse } from '../../models/receiving.model';
 import { ReceivingService } from '../../services/receiving.service';
 import { ReceivingStore } from '../../stores/receiving.store';
@@ -28,6 +29,7 @@ import { ReceivingStore } from '../../stores/receiving.store';
     SkeletonListComponent,
     SmpFilterBarComponent,
     SmpDetailPanelComponent,
+    SmpPaginationComponent,
   ],
   template: `
     <app-page-header
@@ -199,11 +201,15 @@ import { ReceivingStore } from '../../stores/receiving.store';
       </div>
     </section>
 
-    <footer class="po-pagination" *ngIf="!store.listLoading() && store.totalPages() > 1">
-      <button type="button" class="pg-btn" [disabled]="store.query().page <= 0" (click)="changePage(store.query().page - 1)">‹</button>
-      <span>{{ store.query().page + 1 }} / {{ store.totalPages() }}</span>
-      <button type="button" class="pg-btn" [disabled]="store.query().page + 1 >= store.totalPages()" (click)="changePage(store.query().page + 1)">›</button>
-    </footer>
+    <app-smp-pagination
+      *ngIf="!store.listLoading()"
+      [page]="store.query().page"
+      [totalPages]="store.totalPages()"
+      [totalElements]="store.totalElements()"
+      [pageSize]="store.query().pageSize"
+      [loading]="store.listLoading()"
+      (pageChange)="changePage($event)"
+    />
 
     <app-empty-state
       *ngIf="!store.listLoading() && !store.listError() && !store.purchaseOrders().length"

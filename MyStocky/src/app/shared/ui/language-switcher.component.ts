@@ -17,23 +17,32 @@ import { TranslationService } from '../../core/services/translation.service';
   `,
   styles: [
     `
+      :host {
+        display: inline-flex;
+        align-items: center;
+      }
       .lang-select {
-        padding: 6px 10px;
+        height: 32px;
+        padding-inline: 8px 6px;
         border: 1px solid var(--smp-border);
-        background: var(--smp-surface);
+        background: var(--smp-surface-soft);
         color: var(--smp-text);
-        border-radius: 10px;
-        font-weight: 800;
-        font-size: var(--smp-text-sm);
+        border-radius: var(--smp-radius-sm);
+        font: inherit;
+        font-weight: 700;
+        font-size: 0.75rem;
+        line-height: 1;
         cursor: pointer;
-        outline: none;
-        transition: all 0.2s ease;
-        min-height: 32px;
-        max-width: 110px;
+        transition: background var(--smp-transition-fast), border-color var(--smp-transition-fast);
+        max-width: 96px;
       }
       .lang-select:hover {
-        background: var(--smp-surface-raised);
+        background: var(--smp-surface-hover);
         border-color: var(--smp-border-strong);
+      }
+      .lang-select:focus-visible {
+        outline: 2px solid var(--smp-primary);
+        outline-offset: 2px;
       }
     `,
   ],

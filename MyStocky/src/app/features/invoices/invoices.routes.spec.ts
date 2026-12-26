@@ -17,28 +17,33 @@ describe('invoice receipt and document routes', () => {
     expect(await detail?.loadComponent?.()).toBe(SalesInvoiceDetailPage);
   });
 
-  it('keeps receipts available to Admin and Agent while protecting document management for Admin', () => {
-    const receipts = invoiceChildren.find((route) => route.path === 'receipts');
-    const printList = invoiceChildren.find((route) => route.path === 'print');
-    const printDetail = invoiceChildren.find((route) => route.path === 'print/:invoiceId');
+  it('routes documents and documents/:invoiceId to DocumentsReceiptsPage with legacy redirects', async () => {
+    const documents = invoiceChildren.find((route) => route.path === 'documents');
+    const documentsDetail = invoiceChildren.find((route) => route.path === 'documents/:invoiceId');
+    const legacyReceipts = invoiceChildren.find((route) => route.path === 'receipts');
+    const legacyPrint = invoiceChildren.find((route) => route.path === 'print');
+    const legacyPrintDetail = invoiceChildren.find((route) => route.path === 'print/:invoiceId');
+    const { DocumentsReceiptsPage } = await import('./pages/documents-receipts.page');
 
-    expect(receipts?.canActivate?.length).toBeGreaterThan(0);
-    expect(printList?.canActivate?.length).toBeGreaterThan(0);
-    expect(printDetail?.canActivate?.length).toBeGreaterThan(0);
+    expect(documents?.canActivate?.length).toBeGreaterThan(0);
+    expect(documentsDetail?.canActivate?.length).toBeGreaterThan(0);
+    expect(await documents?.loadComponent?.()).toBe(DocumentsReceiptsPage);
+    expect(await documentsDetail?.loadComponent?.()).toBe(DocumentsReceiptsPage);
+    expect(legacyReceipts?.redirectTo).toBe('documents');
+    expect(legacyPrint?.redirectTo).toBe('documents');
+    expect(legacyPrintDetail?.redirectTo).toBe('documents/:invoiceId');
   });
 
-  it('exposes Reçus to Agent and Admin but invoice-document management to Admin only', () => {
-    const childrenFor = (items: typeof ADMIN_NAV) => items.find((item) => item.id === 'sales')?.children ?? [];
+  it('exposes a single Documents & reçus sidebar entry to Admin and Agent without a standalone Print item', () => {
+    const childrenFor = (items: typeof ADMIN_NAV) => items.find((item) => item.id === 'entreprise')?.children ?? [];
     const agentItems = childrenFor(AGENT_NAV);
     const adminItems = childrenFor(ADMIN_NAV);
-    const agentReceipts = agentItems.find((item) => item.route === '/app/invoices/receipts');
-    const adminReceipts = adminItems.find((item) => item.route === '/app/invoices/receipts');
-    const agentPrint = agentItems.find((item) => item.route === '/app/invoices/print');
-    const adminPrint = adminItems.find((item) => item.route === '/app/invoices/print');
 
-    expect(agentReceipts?.roles).toEqual(['AGENT']);
-    expect(adminReceipts?.roles).toEqual(['ADMIN']);
-    expect(agentPrint).toBeUndefined();
-    expect(adminPrint?.roles).toEqual(['ADMIN']);
+    expect(agentItems.find((item) => item.route === '/app/invoices/documents')?.roles).toEqual(['ADMIN', 'AGENT']);
+    expect(adminItems.find((item) => item.route === '/app/invoices/documents')?.roles).toEqual(['ADMIN', 'AGENT']);
+    expect(agentItems.find((item) => item.route === '/app/invoices/print')).toBeUndefined();
+    expect(adminItems.find((item) => item.route === '/app/invoices/print')).toBeUndefined();
+    expect(agentItems.find((item) => item.route === '/app/invoices/receipts')).toBeUndefined();
+    expect(adminItems.find((item) => item.route === '/app/invoices/receipts')).toBeUndefined();
   });
 });

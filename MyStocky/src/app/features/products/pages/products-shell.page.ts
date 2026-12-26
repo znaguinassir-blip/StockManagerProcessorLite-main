@@ -18,6 +18,7 @@ import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { PriceDisplayComponent } from '../../../shared/ui/price-display.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { ProductImageCarouselComponent } from '../components/product-image-carousel.component';
 import { ProductCategory } from '../models/category.model';
 import { ProductLocationStock, ProductSummary, toUiUnit, unitKey } from '../models/product.model';
@@ -55,6 +56,7 @@ type DrawerTab = 'general' | 'references' | 'attributes' | 'units' | 'pricing' |
     SkeletonListComponent,
     PriceDisplayComponent,
     SmpButtonComponent,
+    SmpPaginationComponent,
     SmpDetailPanelComponent,
     ProductImageCarouselComponent,
     SmpEnumPipe,
@@ -465,31 +467,18 @@ type DrawerTab = 'general' | 'references' | 'attributes' | 'units' | 'pricing' |
       </div>
 
       <!-- PAGINATION BAR -->
-      <footer class="pager-bar" *ngIf="!facade.loading() && facade.totalElements() > 0">
-        <span class="pager-info tabular">
-          {{ 'products.shell.pagination_info' | translate:{ page: facade.page() + 1, totalPages: Math.max(1, facade.totalPages()), total: facade.totalElements() } }}
-        </span>
-        <div class="pager-actions">
-          <button
-            smpButton
-            variant="secondary"
-            size="sm"
-            [disabled]="facade.page() <= 0"
-            (click)="changePage(facade.page() - 1)"
-          >
-            {{ 'products.shell.prev_page' | translate }}
-          </button>
-          <button
-            smpButton
-            variant="secondary"
-            size="sm"
-            [disabled]="facade.page() + 1 >= facade.totalPages()"
-            (click)="changePage(facade.page() + 1)"
-          >
-            {{ 'products.shell.next_page' | translate }}
-          </button>
-        </div>
-      </footer>
+      <app-smp-pagination
+        *ngIf="!facade.loading() && facade.totalElements() > 0"
+        [page]="facade.page()"
+        [totalPages]="facade.totalPages()"
+        [totalElements]="facade.totalElements()"
+        [pageSize]="facade.pageSize()"
+        [pageSizeOptions]="[12, 24, 48, 96]"
+        [showWhenSinglePage]="true"
+        [loading]="facade.loading()"
+        (pageChange)="changePage($event)"
+        (pageSizeChange)="changePageSize($event)"
+      />
     </section>
 
     <!-- CONTEXTUAL DETAIL DRAWER -->
@@ -1210,6 +1199,11 @@ export class ProductsShellPage implements OnInit {
     this.syncQueryAndLoad(Math.max(0, page));
   }
 
+  changePageSize(size: number): void {
+    this.facade.updateQuery({ page: 0, pageSize: size });
+    this.syncQueryAndLoad(0);
+  }
+
   clearSearch(): void {
     this.searchTerm.set('');
     this.selectedCategory.set('');
@@ -1234,7 +1228,7 @@ export class ProductsShellPage implements OnInit {
     const sort = sortMap[this.sortPreset()];
     this.facade.updateQuery({
       page,
-      pageSize: 12,
+      pageSize: this.facade.pageSize() || 12,
       search: this.searchTerm().trim() || undefined,
       categoryId: this.selectedCategory() || undefined,
       brand: this.selectedBrand() || undefined,

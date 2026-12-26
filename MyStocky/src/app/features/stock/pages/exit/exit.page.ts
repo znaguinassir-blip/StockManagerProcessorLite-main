@@ -86,183 +86,280 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
 
     <ng-container *ngIf="!loading() && product() as p">
       <section class="workflow-layout">
-        <form (ngSubmit)="submit($event)" novalidate>
-        <nav class="wizard-progress" [attr.aria-label]="'common.progress' | translate">
-          <p>{{ 'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length } }}</p>
-          <ol class="wizard-steps">
-            @for (step of wizardSteps; track step; let i = $index) {
-              <li [class.active]="currentStep() === i" [class.completed]="currentStep() > i" [attr.aria-current]="currentStep() === i ? 'step' : null">
-                <span class="wizard-marker">{{ i + 1 }}</span>
-                <span>{{ step | translate }}</span>
-              </li>
-            }
-          </ol>
-          <div class="wizard-meter" role="progressbar" [attr.aria-label]="'common.progress' | translate"
-            [attr.aria-valuemin]="1" [attr.aria-valuemax]="wizardSteps.length" [attr.aria-valuenow]="currentStep() + 1"
-            [attr.aria-valuetext]="'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length }">
-            <span [style.width.%]="((currentStep() + 1) / wizardSteps.length) * 100"></span>
-          </div>
-        </nav>
-        <p class="wizard-error" role="alert" *ngIf="wizardError()">{{ wizardError() }}</p>
+        <div class="workflow-grid">
+          <form class="workflow-main" (ngSubmit)="submit($event)" novalidate>
+            <nav class="wizard-progress" [attr.aria-label]="'common.progress' | translate">
+              <div class="wizard-progress-head">
+                <p>{{ 'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length } }}</p>
+              </div>
+              <ol class="wizard-steps">
+                @for (step of wizardSteps; track step; let i = $index) {
+                  <li [class.active]="currentStep() === i" [class.completed]="currentStep() > i" [attr.aria-current]="currentStep() === i ? 'step' : null">
+                    <span class="wizard-marker">
+                      <smp-icon *ngIf="currentStep() > i" name="check" size="xs" />
+                      <ng-container *ngIf="currentStep() <= i">{{ i + 1 }}</ng-container>
+                    </span>
+                    <span>{{ step | translate }}</span>
+                  </li>
+                }
+              </ol>
+              <div class="wizard-meter" role="progressbar" [attr.aria-label]="'common.progress' | translate"
+                [attr.aria-valuemin]="1" [attr.aria-valuemax]="wizardSteps.length" [attr.aria-valuenow]="currentStep() + 1"
+                [attr.aria-valuetext]="'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length }">
+                <span [style.width.%]="((currentStep() + 1) / wizardSteps.length) * 100"></span>
+              </div>
+            </nav>
 
-        <article class="workflow-step smp-card" *ngIf="currentStep() === 0">
-          <div class="step-heading">
-            <span class="step-index">1</span>
-            <div>
-              <h2 tabindex="-1">{{ 'stock.movement.exit.step_product' | translate }}</h2>
-              <p>{{ 'stock.movement.exit.step_product_desc' | translate }}</p>
+            <p class="wizard-error" role="alert" *ngIf="wizardError()">
+              <smp-icon name="alert-triangle" size="xs" />
+              <span>{{ wizardError() }}</span>
+            </p>
+
+            <!-- Step 1: Product, Available Stock, Source Location, Motif & Date -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 0">
+              <div class="step-heading">
+                <span class="step-index">1</span>
+                <div>
+                  <h2 tabindex="-1">{{ 'stock.movement.exit.step_product' | translate }}</h2>
+                  <p>{{ 'stock.movement.exit.step_product_desc' | translate }}</p>
+                </div>
+              </div>
+
+              <div class="op-context-grid">
+                <div class="product-context-card">
+                  <div class="product-context">
+                    <strong>{{ p.designation }}</strong>
+                    <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
+                  </div>
+                  <button smpButton variant="outline" size="sm" type="button" (click)="changeProduct()">
+                    <smp-icon name="refresh-cw" size="xs" />
+                    <span>{{ 'stock_adjustment.change_product' | translate }}</span>
+                  </button>
+                </div>
+
+                <div class="stock-current" [class.stock-zero]="stockBefore() <= 0">
+                  <span class="stock-current-label">{{ 'stock.movement.exit.available_title' | translate }}</span>
+                  <span class="stock-big">{{ stockBeforeDisplay() }} <span class="stock-unit">{{ selectedUnitLabel() }}</span></span>
+                </div>
+              </div>
+
+              <small class="smp-hint error-text" role="alert" *ngIf="unitConversionUnavailable()">
+                {{ 'products.unit_config.conversion_unavailable' | translate }}
+              </small>
+
+              <div class="step-section">
+                <div class="step-section-head">
+                  <h2 class="step-section-title" tabindex="-1">{{ 'stock.movement.exit.step_destination' | translate }}</h2>
+                  <p class="smp-hint">{{ 'stock.movement.exit.step_destination_desc' | translate }}</p>
+                </div>
+
+                <app-empty-state
+                  *ngIf="locations().length === 0"
+                  icon="LOC"
+                  [title]="'stock.movement.exit.no_location_title' | translate"
+                  [description]="'stock.movement.exit.no_location_desc' | translate"
+                />
+
+                <app-smp-field
+                  *ngIf="locations().length > 0"
+                  [label]="'stock.movement.exit.location' | translate"
+                  [required]="true"
+                  [error]="fieldErrors()['location'] || null"
+                >
+                  <app-location-selector
+                    [selectedCode]="selectedLocation()"
+                    [selectedLabel]="selectedLocationLabel()"
+                    [placeholder]="'stock.movement.exit.select_location' | translate"
+                    [stockMap]="stockMap()"
+                    (locationSelected)="onLocationChange($event)">
+                  </app-location-selector>
+                </app-smp-field>
+
+                <small class="smp-hint" *ngIf="selectedLocation()">{{ 'stock.movement.exit.location_stock_hint' | translate: { stock: stockBeforeDisplay(), unit: selectedUnitLabel() } }}</small>
+
+                <div class="form-row">
+                  <app-smp-field [label]="'stock.movement.exit.motif' | translate" [required]="true" [error]="fieldErrors()['motif'] || null" errorId="exit-motif-error">
+                    <select class="smp-input" name="exitMotif" [ngModel]="selectedMotif()" (ngModelChange)="onMotifChange($event)"
+                      [attr.aria-invalid]="!!fieldErrors()['motif']" [attr.aria-describedby]="fieldErrors()['motif'] ? 'exit-motif-error' : null">
+                      <option value="" disabled>{{ 'stock.movement.exit.select_motif' | translate }}</option>
+                      <option *ngFor="let motif of motifs" [value]="motif">{{ motifLabel(motif) }}</option>
+                    </select>
+                  </app-smp-field>
+                  <app-smp-field [label]="'stock.movement.exit.date' | translate" [required]="true" [error]="fieldErrors()['date'] || null" errorId="exit-date-error">
+                    <input class="smp-input" type="date" name="exitMovementDate" [ngModel]="movementDate()" (ngModelChange)="onMovementDateChange($event)"
+                      [attr.aria-invalid]="!!fieldErrors()['date']" [attr.aria-describedby]="fieldErrors()['date'] ? 'exit-date-error' : null" />
+                  </app-smp-field>
+                </div>
+              </div>
+            </article>
+
+            <!-- Step 2: Outgoing Quantity & Operational Metadata -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 1">
+              <div class="step-heading">
+                <span class="step-index">2</span>
+                <div>
+                  <h2 tabindex="-1">{{ 'stock.movement.exit.step_quantity' | translate }}</h2>
+                  <p>{{ 'stock.movement.exit.step_quantity_desc' | translate }}</p>
+                </div>
+              </div>
+
+              <app-quantity-field
+                [product]="p"
+                [quantity]="quantity()"
+                [unit]="selectedUnit()"
+                [label]="'stock.movement.exit.quantity' | translate"
+                [required]="true"
+                [error]="fieldErrors()['quantity'] || null"
+                [availableQuantityInBase]="stockBeforeInBase()"
+                [uid]="'exit'"
+                (quantityChange)="onQuantityChange($event)"
+                (unitChange)="onUnitChange($event)">
+              </app-quantity-field>
+
+              <div class="step-section">
+                <div class="form-row">
+                  <app-smp-field [label]="'stock.movement.exit.destination_ref' | translate">
+                    <input class="smp-input" name="exitDestinationRef" [ngModel]="destinationReference()" (ngModelChange)="destinationReference.set($event)" [placeholder]="'stock.movement.exit.destination_ref_ph' | translate" />
+                  </app-smp-field>
+
+                  <app-smp-field [label]="'stock.movement.exit.notes' | translate">
+                    <input class="smp-input" name="exitNotes" [ngModel]="notes()" (ngModelChange)="notes.set($event)" [placeholder]="'stock.movement.exit.notes_ph' | translate" />
+                  </app-smp-field>
+                </div>
+              </div>
+            </article>
+
+            <!-- Step 3: Review & Confirm -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 2">
+              <div class="wizard-review-head">
+                <div class="step-heading">
+                  <span class="step-index">3</span>
+                  <div>
+                    <h2 tabindex="-1">{{ 'stock.movement.exit.step_summary' | translate }}</h2>
+                    <p>{{ 'stock.movement.exit.step_summary_desc' | translate }}</p>
+                  </div>
+                </div>
+                <button smpButton variant="secondary" size="sm" type="button" class="wizard-review-back" (click)="previousStep()">
+                  <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+                  <span>{{ 'common.previous' | translate }}</span>
+                </button>
+              </div>
+
+              <app-validation-summary [errors]="globalErrors()" />
+
+              <p class="confirm-sentence" *ngIf="selectedLocation() || quantity()">
+                {{ confirmSummary() }}
+              </p>
+
+              <app-stock-resume
+                [beforeQty]="stockBefore()"
+                [variationQty]="variationQty()"
+                [afterQty]="stockAfter()"
+                [unit]="baseUnitLabel()"
+                tone="red"
+              />
+
+              <dl class="summary-grid">
+                <div>
+                  <dt>{{ 'stock.movement.exit.summary_location' | translate }}</dt>
+                  <dd>{{ selectedLocationLabel() || ('stock.movement.exit.select_location' | translate) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'stock.movement.exit.summary_motif' | translate }}</dt>
+                  <dd>{{ selectedMotif() ? motifLabel(selectedMotif()) : ('stock.movement.exit.select_motif' | translate) }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'stock.movement.exit.summary_date' | translate }}</dt>
+                  <dd>{{ movementDate() || '-' }}</dd>
+                </div>
+                <div *ngIf="destinationReference().trim()">
+                  <dt>{{ 'stock.movement.exit.destination_ref' | translate }}</dt>
+                  <dd>{{ destinationReference().trim() }}</dd>
+                </div>
+                <div *ngIf="notes().trim()">
+                  <dt>{{ 'stock.movement.exit.notes' | translate }}</dt>
+                  <dd>{{ notes().trim() }}</dd>
+                </div>
+              </dl>
+
+              <app-form-actions
+                [cancelLabel]="'common.cancel' | translate"
+                [submitLabel]="'stock.movement.exit.submit_btn' | translate"
+                [disabled]="!canSubmit()"
+                [loading]="submitting()"
+                [submitVariant]="'danger'"
+                (cancel)="onCancel()">
+              </app-form-actions>
+            </article>
+
+            <div class="wizard-navigation" *ngIf="currentStep() < 2">
+              <button smpButton variant="secondary" type="button" *ngIf="currentStep() > 0" (click)="previousStep()">
+                <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+                <span>{{ 'common.previous' | translate }}</span>
+              </button>
+              <span class="wizard-navigation-spacer"></span>
+              <button smpButton variant="primary" type="button" [disabled]="submitting()" (click)="nextStep()">
+                <span>{{ 'common.next' | translate }}</span>
+                <smp-icon name="arrow-right" size="xs" [rtlFlip]="true" />
+              </button>
             </div>
-          </div>
+          </form>
 
-          <div class="product-context">
-            <strong>{{ p.designation }}</strong>
-            <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
-          </div>
-
-          <div class="stock-current" [class.stock-zero]="stockBefore() <= 0">
-            <span class="stock-current-label">{{ 'stock.movement.exit.available_title' | translate }}</span>
-            <span class="stock-big">{{ stockBeforeDisplay() }} {{ selectedUnitLabel() }}</span>
-          </div>
-          <small class="smp-hint" role="alert" *ngIf="unitConversionUnavailable()">
-            {{ 'products.unit_config.conversion_unavailable' | translate }}
-          </small>
-        </article>
-
-        <article class="workflow-step smp-card" *ngIf="currentStep() === 0">
-          <div class="step-heading">
-            <div>
-              <h2 tabindex="-1">{{ 'stock.movement.exit.step_destination' | translate }}</h2>
-              <p>{{ 'stock.movement.exit.step_destination_desc' | translate }}</p>
+          <!-- Persistent Live Operational Summary Aside -->
+          <aside class="workflow-aside" [attr.aria-label]="'stock.movement.resume.pill' | translate">
+            <div class="aside-header">
+              <div class="aside-title-group">
+                <span class="aside-icon" aria-hidden="true">
+                  <smp-icon name="package-minus" size="xs" />
+                </span>
+                <h3>{{ 'stock.movement.resume.pill' | translate }}</h3>
+              </div>
+              <span class="aside-step-tag">{{ currentStep() + 1 }} / {{ wizardSteps.length }}</span>
             </div>
-          </div>
 
-          <app-empty-state
-            *ngIf="locations().length === 0"
-            icon="LOC"
-            [title]="'stock.movement.exit.no_location_title' | translate"
-            [description]="'stock.movement.exit.no_location_desc' | translate"
-          />
-
-          <app-smp-field
-            *ngIf="locations().length > 0"
-            [label]="'stock.movement.exit.location' | translate"
-            [required]="true"
-            [error]="fieldErrors()['location'] || null"
-          >
-            <app-location-selector
-              [selectedCode]="selectedLocation()"
-              [selectedLabel]="selectedLocationLabel()"
-              [placeholder]="'stock.movement.exit.select_location' | translate"
-              [stockMap]="stockMap()"
-              (locationSelected)="onLocationChange($event)">
-            </app-location-selector>
-          </app-smp-field>
-
-          <small class="smp-hint" *ngIf="selectedLocation()">{{ 'stock.movement.exit.location_stock_hint' | translate: { stock: stockBeforeDisplay(), unit: selectedUnitLabel() } }}</small>
-
-          <div class="form-row">
-            <app-smp-field [label]="'stock.movement.exit.motif' | translate" [required]="true" [error]="fieldErrors()['motif'] || null" errorId="exit-motif-error">
-              <select class="smp-input" name="exitMotif" [ngModel]="selectedMotif()" (ngModelChange)="onMotifChange($event)"
-                [attr.aria-invalid]="!!fieldErrors()['motif']" [attr.aria-describedby]="fieldErrors()['motif'] ? 'exit-motif-error' : null">
-                <option value="" disabled>{{ 'stock.movement.exit.select_motif' | translate }}</option>
-                <option *ngFor="let motif of motifs" [value]="motif">{{ motifLabel(motif) }}</option>
-              </select>
-            </app-smp-field>
-            <app-smp-field [label]="'stock.movement.exit.date' | translate" [required]="true" [error]="fieldErrors()['date'] || null" errorId="exit-date-error">
-              <input class="smp-input" type="date" name="exitMovementDate" [ngModel]="movementDate()" (ngModelChange)="onMovementDateChange($event)"
-                [attr.aria-invalid]="!!fieldErrors()['date']" [attr.aria-describedby]="fieldErrors()['date'] ? 'exit-date-error' : null" />
-            </app-smp-field>
-          </div>
-        </article>
-
-        <article class="workflow-step smp-card" *ngIf="currentStep() === 1">
-          <div class="step-heading">
-            <span class="step-index">2</span>
-            <div>
-              <h2 tabindex="-1">{{ 'stock.movement.exit.step_quantity' | translate }}</h2>
-              <p>{{ 'stock.movement.exit.step_quantity_desc' | translate }}</p>
+            <div class="aside-product">
+              <strong>{{ p.designation }}</strong>
+              <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
             </div>
-          </div>
 
-          <app-quantity-field
-            [product]="p"
-            [quantity]="quantity()"
-            [unit]="selectedUnit()"
-            [label]="'stock.movement.exit.quantity' | translate"
-            [required]="true"
-            [error]="fieldErrors()['quantity'] || null"
-            [availableQuantityInBase]="stockBeforeInBase()"
-            [uid]="'exit'"
-            (quantityChange)="onQuantityChange($event)"
-            (unitChange)="onUnitChange($event)">
-          </app-quantity-field>
+            <dl class="aside-metrics">
+              <div class="aside-metric-row">
+                <dt>{{ 'stock.movement.resume.before' | translate }}</dt>
+                <dd>{{ stockBeforeDisplay() }} {{ selectedUnitLabel() }}</dd>
+              </div>
+              <div class="aside-metric-row">
+                <dt>{{ 'stock.movement.resume.variation' | translate }}</dt>
+                <dd [class.negative]="variationQty() < 0" [class.muted]="variationQty() === 0">
+                  {{ variationQty() }} {{ selectedUnitLabel() }}
+                </dd>
+              </div>
+            </dl>
 
-          <app-smp-field [label]="'stock.movement.exit.destination_ref' | translate">
-            <input class="smp-input" name="exitDestinationRef" [ngModel]="destinationReference()" (ngModelChange)="destinationReference.set($event)" [placeholder]="'stock.movement.exit.destination_ref_ph' | translate" />
-          </app-smp-field>
-
-          <app-smp-field [label]="'stock.movement.exit.notes' | translate">
-            <input class="smp-input" name="exitNotes" [ngModel]="notes()" (ngModelChange)="notes.set($event)" [placeholder]="'stock.movement.exit.notes_ph' | translate" />
-          </app-smp-field>
-        </article>
-
-        <article class="workflow-step smp-card" *ngIf="currentStep() === 2">
-          <div class="step-heading">
-            <span class="step-index">3</span>
-            <div>
-              <h2 tabindex="-1">{{ 'stock.movement.exit.step_summary' | translate }}</h2>
-              <p>{{ 'stock.movement.exit.step_summary_desc' | translate }}</p>
+            <div class="aside-projection" [class.tone-accent]="quantity() > 0">
+              <span class="aside-projection-label">{{ 'stock.movement.resume.after' | translate }}</span>
+              <span class="aside-projection-value">{{ stockAfter() }} {{ selectedUnitLabel() }}</span>
             </div>
-          </div>
 
-          <button smpButton variant="secondary" type="button" class="wizard-review-back" (click)="previousStep()">
-            {{ 'common.previous' | translate }}
-          </button>
-          <app-validation-summary [errors]="globalErrors()" />
-
-          <app-stock-resume
-            [beforeQty]="stockBefore()"
-            [variationQty]="variationQty()"
-            [afterQty]="stockAfter()"
-            [unit]="baseUnitLabel()"
-            tone="red"
-          />
-
-          <dl class="summary-grid">
-            <div>
-              <dt>{{ 'stock.movement.exit.summary_location' | translate }}</dt>
-              <dd>{{ selectedLocationLabel() || ('stock.movement.exit.select_location' | translate) }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'stock.movement.exit.summary_motif' | translate }}</dt>
-              <dd>{{ selectedMotif() ? motifLabel(selectedMotif()) : ('stock.movement.exit.select_motif' | translate) }}</dd>
-            </div>
-            <div>
-              <dt>{{ 'stock.movement.exit.summary_date' | translate }}</dt>
-              <dd>{{ movementDate() || '-' }}</dd>
-            </div>
-          </dl>
-
-          <app-form-actions
-            [cancelLabel]="'common.cancel' | translate"
-            [submitLabel]="'stock.movement.exit.submit_btn' | translate"
-            [disabled]="!canSubmit()"
-            [loading]="submitting()"
-            [submitVariant]="'danger'"
-            (cancel)="onCancel()">
-          </app-form-actions>
-        </article>
-
-        <div class="wizard-navigation" *ngIf="currentStep() < 2">
-          <button smpButton variant="secondary" type="button" *ngIf="currentStep() > 0" (click)="previousStep()">
-            {{ 'common.previous' | translate }}
-          </button>
-          <span class="wizard-navigation-spacer"></span>
-          <button smpButton variant="primary" type="button" [disabled]="submitting()" (click)="nextStep()">
-            {{ 'common.next' | translate }}
-          </button>
+            <dl class="aside-meta-list">
+              <div class="aside-meta-item">
+                <dt>{{ 'stock.movement.exit.location' | translate }}</dt>
+                <dd>{{ selectedLocationLabel() || '—' }}</dd>
+              </div>
+              <div class="aside-meta-item" *ngIf="selectedMotif()">
+                <dt>{{ 'stock.movement.exit.motif' | translate }}</dt>
+                <dd>{{ motifLabel(selectedMotif()) }}</dd>
+              </div>
+              <div class="aside-meta-item" *ngIf="movementDate()">
+                <dt>{{ 'stock.movement.exit.date' | translate }}</dt>
+                <dd>{{ movementDate() }}</dd>
+              </div>
+              <div class="aside-meta-item" *ngIf="destinationReference().trim()">
+                <dt>{{ 'stock.movement.exit.destination_ref' | translate }}</dt>
+                <dd>{{ destinationReference().trim() }}</dd>
+              </div>
+            </dl>
+          </aside>
         </div>
-        </form>
       </section>
     </ng-container>
 
@@ -281,6 +378,8 @@ import { CanonicalFormError, mapBackendError } from '../../../../shared/forms/fo
   styleUrls: ['../shared/stock-workflow-shared.css'],
   styles: [`
     :host { --smp-step-accent: var(--smp-danger); --smp-step-accent-soft: var(--smp-danger-soft); }
+    .step-section-head { display: grid; gap: 2px; }
+    .step-section-head .smp-hint { margin: 0; }
   `],
 })
 export class StockExitPage implements OnInit {
@@ -461,6 +560,13 @@ export class StockExitPage implements OnInit {
     this.destinationReference.set('');
     this.notes.set('');
     this.loadProduct(product.id);
+  }
+
+  changeProduct(): void {
+    this.productId.set('');
+    this.product.set(null);
+    this.wizardError.set(null);
+    this.currentStep.set(0);
   }
 
   retry(): void {

@@ -89,7 +89,7 @@ describe('InventorySessionListPage role-aware actions', () => {
 
   it('loads adjacent pages and resets search together with filters', async () => {
     const host = await render('ADMIN');
-    const next = host.querySelector('.pagination-controls button:last-child') as HTMLButtonElement;
+    const next = host.querySelector('.smp-pag-root button[aria-label="shared.data_table_next"]') as HTMLButtonElement;
     expect(next.disabled).toBeFalse();
     next.click();
     expect(store.setPage).toHaveBeenCalledWith(1);

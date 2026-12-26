@@ -35,7 +35,7 @@ import { SessionContextBannerComponent } from '../components/session-context-ban
     >
       <a smpButton variant="secondary" routerLink="/app/invoices/sale">{{ 'invoices.history_page.new_sale_btn' | translate }}</a>
       <a smpButton variant="secondary" routerLink="/app/invoices/drafts">{{ 'invoices.drafts.eyebrow' | translate }}</a>
-      <a smpButton variant="secondary" *ngIf="isAdmin()" routerLink="/app/invoices/print">{{ 'invoices.history_page.print_btn' | translate }}</a>
+      <a smpButton variant="secondary" *ngIf="isAdmin()" routerLink="/app/invoices/documents">{{ 'invoices.history_page.print_btn' | translate }}</a>
       <a smpButton variant="primary" routerLink="/app/invoices/returns">{{ 'invoices.history_page.return_btn' | translate }}</a>
     </app-page-header>
 

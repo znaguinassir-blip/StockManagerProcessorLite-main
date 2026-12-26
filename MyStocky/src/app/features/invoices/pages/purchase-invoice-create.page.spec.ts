@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { TranslateService } from '@ngx-translate/core';
 import { of, Subject } from 'rxjs';
@@ -10,9 +10,17 @@ import { PurchaseInvoiceCreatePage } from './purchase-invoice-create.page';
 
 function createPage() {
   const router = jasmine.createSpyObj<Router>('Router', ['navigate']);
-  const invoiceRepo = jasmine.createSpyObj<InvoiceRepository>('InvoiceRepository', ['create']);
-  const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error']);
-  invoiceRepo.create.and.returnValue(of({ id: 'invoice-1' }));
+  const invoiceRepo = jasmine.createSpyObj<InvoiceRepository>('InvoiceRepository', [
+    'create',
+    'validate',
+    'listByQuery',
+    'uploadDocument',
+  ]);
+  const toast = jasmine.createSpyObj<ToastService>('ToastService', ['success', 'error', 'warning', 'info']);
+  invoiceRepo.create.and.returnValue(of({ id: 'invoice-1' } as any));
+  invoiceRepo.validate.and.returnValue(of({ id: 'invoice-1', statut: 'VALIDEE' } as any));
+  invoiceRepo.uploadDocument.and.returnValue(of({ id: 'invoice-1', hasDocument: true } as any));
+  invoiceRepo.listByQuery.and.returnValue(of({ content: [], page: 0, pageSize: 20, totalElements: 0, totalPages: 0 } as any));
   const productRepo = jasmine.createSpyObj<ProductRepository>('ProductRepository', ['getUnitHierarchy']);
   productRepo.getUnitHierarchy.and.returnValue(of(null as any));
   router.navigate.and.returnValue(Promise.resolve(true));
@@ -28,7 +36,7 @@ function createPage() {
   });
 
   const page = TestBed.runInInjectionContext(() => new PurchaseInvoiceCreatePage());
-  return { page, invoiceRepo, productRepo };
+  return { page, router, invoiceRepo, productRepo, toast };
 }
 
 function product(id: string, hierarchy: ProductUnitHierarchy): ProductSummary {
@@ -43,37 +51,66 @@ const cartonHierarchy = (purchasePrices: Record<string, number> = { piece: 2, ca
   purchasePrices,
 });
 
-describe('PurchaseInvoiceCreatePage steps', () => {
+describe('PurchaseInvoiceCreatePage workflow', () => {
   beforeEach(() => TestBed.resetTestingModule());
 
-  it('requires supplier and date before entering the line step', () => {
-    const { page } = createPage();
-
-    page.nextStep();
-    expect(page.currentStep()).toBe(0);
-
-    page.form.patchValue({ fournisseurId: 'supplier-1', dateEmission: '2026-10-01' });
-    page.nextStep();
-    expect(page.currentStep()).toBe(1);
-  });
-
-  it('returns to supplier details without resetting the draft', () => {
-    const { page } = createPage();
-    page.form.patchValue({ fournisseurId: 'supplier-1', dateEmission: '2026-10-01' });
-    page.nextStep();
-    page.previousStep();
-
-    expect(page.currentStep()).toBe(0);
-    expect(page.form.get('fournisseurId')?.value).toBe('supplier-1');
-    expect(page.form.get('dateEmission')?.value).toBe('2026-10-01');
-    expect(page.getLignesArray().length).toBe(1);
-  });
-
-  it('replaces product-dependent unit, price and quantity and sends the new product tariff', () => {
+  it('requires supplier, supplier invoice number, and issue date before submission', () => {
     const { page, invoiceRepo } = createPage();
     const line = page.getLignesArray().at(0);
     page.onProductSelected(0, product('A', cartonHierarchy()));
+    line.patchValue({ quantite: 1 });
+
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: '', dateEmission: '2026-10-01' });
+    expect(page.isValid()).toBeFalse();
+    page.save('draft');
+    expect(invoiceRepo.create).not.toHaveBeenCalled();
+
+    page.form.patchValue({ numeroFacture: 'F-2026-0099' });
+    expect(page.isValid()).toBeTrue();
+  });
+
+  it('validates that due date is not before issue date', () => {
+    const { page } = createPage();
+    page.form.patchValue({ dateEmission: '2026-10-10', dateEcheance: '2026-10-05' });
+    page.form.get('dateEcheance')?.markAsTouched();
+
+    expect(page.form.hasError('dueDateBeforeIssue')).toBeTrue();
+    expect(page.dueDateError()).toBe('invoices.purchase.due_date_invalid');
+  });
+
+  it('detects duplicate supplier invoice numbers for the same supplier and blocks submit', fakeAsync(() => {
+    const { page, invoiceRepo } = createPage();
+    invoiceRepo.listByQuery.and.returnValue(of({
+      content: [{ id: 'existing-1', numeroFacture: 'ACH-2026-0001', typeFacture: 'ACHAT' }],
+      page: 0,
+      pageSize: 20,
+      totalElements: 1,
+      totalPages: 1,
+    } as any));
+
+    page.ngOnInit();
+    page.onProductSelected(0, product('A', cartonHierarchy()));
+    page.getLignesArray().at(0).patchValue({ quantite: 1 });
+    page.form.patchValue({ fournisseurId: 'sup-1', numeroFacture: 'ach-2026-0001', dateEmission: '2026-10-01' });
+
+    tick(400);
+    expect(invoiceRepo.listByQuery).toHaveBeenCalledWith(jasmine.objectContaining({
+      type: 'ACHAT',
+      supplierId: 'sup-1',
+      search: 'ach-2026-0001',
+    }));
+    expect(page.duplicateState()).toBe('duplicate');
+    expect(page.isValid()).toBeFalse();
+    page.save('validate');
+    expect(invoiceRepo.create).not.toHaveBeenCalled();
+  }));
+
+  it('replaces product-dependent unit, price and quantity and sends the new product tariff', () => {
+    const { page, invoiceRepo, router } = createPage();
+    const line = page.getLignesArray().at(0);
+    page.onProductSelected(0, product('A', cartonHierarchy()));
     page.onUnitSelected(0, 'carton');
+    expect(page.conversionHint(0)).toBe('1 CARTON = 24 PIECE');
     line.patchValue({ quantite: 3 });
 
     const productB = product('B', {
@@ -81,7 +118,7 @@ describe('PurchaseInvoiceCreatePage steps', () => {
     });
     page.onProductSelected(0, productB);
     line.patchValue({ quantite: 2 });
-    page.form.patchValue({ fournisseurId: 'supplier-1', dateEmission: '2026-10-01' });
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: 'F-2026-101', dateEmission: '2026-10-01' });
 
     expect(line.value).toEqual(jasmine.objectContaining({
       productId: 'B', unit: 'PIECE', prixUnitaire: 7, quantite: 2,
@@ -90,8 +127,77 @@ describe('PurchaseInvoiceCreatePage steps', () => {
     page.submit();
 
     expect(invoiceRepo.create).toHaveBeenCalledWith(jasmine.objectContaining({
+      typeFacture: 'ACHAT',
+      numeroFacture: 'F-2026-101',
       lignes: [jasmine.objectContaining({ produitId: 'B', unite: 'PIECE', quantite: 2, prixUnitaire: 7 })],
     }));
+    expect(invoiceRepo.validate).not.toHaveBeenCalled();
+    expect(router.navigate).toHaveBeenCalledWith(['/app/invoices/documents', 'invoice-1']);
+  });
+
+  it('supports free non-stock lines with horsStock=true', () => {
+    const { page, invoiceRepo } = createPage();
+    page.getLignesArray().removeAt(0);
+    page.addFreeLine();
+    page.getLignesArray().at(0).patchValue({
+      nomProduit: 'Frais de transport',
+      unit: 'FORFAIT',
+      quantite: 1,
+      prixUnitaire: 35,
+      prixUnitaireExact: '35',
+      remisePct: 0,
+      tauxTva: 19,
+    });
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: 'F-2026-FREE', dateEmission: '2026-10-01' });
+
+    expect(page.isValid()).toBeTrue();
+    page.save('draft');
+    expect(invoiceRepo.create).toHaveBeenCalledWith(jasmine.objectContaining({
+      lignes: [jasmine.objectContaining({ nomProduit: 'Frais de transport', horsStock: true, unite: 'FORFAIT', prixUnitaire: 35 })],
+    }));
+  });
+
+  it('calls validate endpoint after create when save("validate") is used', () => {
+    const { page, invoiceRepo, router } = createPage();
+    page.onProductSelected(0, product('A', cartonHierarchy()));
+    page.getLignesArray().at(0).patchValue({ quantite: 1 });
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: 'F-2026-VAL', dateEmission: '2026-10-01' });
+
+    page.save('validate');
+    expect(invoiceRepo.create).toHaveBeenCalled();
+    expect(invoiceRepo.validate).toHaveBeenCalledWith('invoice-1');
+    expect(router.navigate).toHaveBeenCalledWith(['/app/invoices/documents', 'invoice-1']);
+  });
+
+  it('computes exact discount, net HT, VAT, and net payable totals', () => {
+    const { page } = createPage();
+    const line = page.getLignesArray().at(0);
+    line.patchValue({ quantite: 2, prixUnitaire: 50, prixUnitaireExact: '50', remisePct: 10, tauxTva: 19 });
+
+    expect(page.totalGrossHT()?.toString()).toBe('100');
+    expect(page.totalDiscount()?.toFixed(3)).toBe('10.000');
+    expect(page.totalHT()?.toFixed(3)).toBe('90.000');
+    expect(page.totalVAT()?.toFixed(3)).toBe('17.100');
+    expect(page.netToPay()?.toFixed(3)).toBe('107.100');
+  });
+
+  it('validates attachment file type and 10 MB size limit', () => {
+    const { page } = createPage();
+    const badFile = new File(['hello'], 'notes.txt', { type: 'text/plain' });
+    page.onFileSelected({ target: { files: [badFile], value: 'notes.txt' } } as unknown as Event);
+    expect(page.attachmentFile()).toBeNull();
+    expect(page.attachmentError()).toBe('invoices.purchase.upload_invalid_type');
+
+    const bigBytes = new Uint8Array(10 * 1024 * 1024 + 1);
+    const bigFile = new File([bigBytes], 'scan.pdf', { type: 'application/pdf' });
+    page.onFileSelected({ target: { files: [bigFile], value: 'scan.pdf' } } as unknown as Event);
+    expect(page.attachmentFile()).toBeNull();
+    expect(page.attachmentError()).toBe('invoices.purchase.upload_too_large');
+
+    const okFile = new File(['%PDF-1.4'], 'facture.pdf', { type: 'application/pdf' });
+    page.onFileSelected({ target: { files: [okFile], value: 'facture.pdf' } } as unknown as Event);
+    expect(page.attachmentFile()?.name).toBe('facture.pdf');
+    expect(page.attachmentError()).toBeNull();
   });
 
   it('blocks a changed unit with no exact price and never reuses the previous unit price', () => {
@@ -102,7 +208,7 @@ describe('PurchaseInvoiceCreatePage steps', () => {
     expect(line.get('prixUnitaire')?.value).toBeNull();
 
     line.patchValue({ quantite: 1 });
-    page.form.patchValue({ fournisseurId: 'supplier-1', dateEmission: '2026-10-01' });
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: 'F-2026-002', dateEmission: '2026-10-01' });
     expect(page.isValid()).toBeFalse();
     page.submit();
     expect(invoiceRepo.create).not.toHaveBeenCalled();
@@ -115,7 +221,7 @@ describe('PurchaseInvoiceCreatePage steps', () => {
       baseUnit: 'piece', rules: [], availableUnits: ['piece'], salePrices: {}, purchasePrices: { piece: 0 },
     }));
     line.patchValue({ quantite: 1 });
-    page.form.patchValue({ fournisseurId: 'supplier-1', dateEmission: '2026-10-01' });
+    page.form.patchValue({ fournisseurId: 'supplier-1', numeroFacture: 'F-2026-000', dateEmission: '2026-10-01' });
 
     expect(page.isValid()).toBeTrue();
     page.submit();
@@ -164,10 +270,10 @@ describe('PurchaseInvoiceCreatePage steps', () => {
   it('makes the invoice total unavailable when any line has no price, then includes explicit zero', () => {
     const { page } = createPage();
     const first = page.getLignesArray().at(0);
-    first.patchValue({ quantite: 2, prixUnitaire: 1.25, prixUnitaireExact: '1.25' });
+    first.patchValue({ quantite: 2, prixUnitaire: 1.25, prixUnitaireExact: '1.25', remisePct: 0 });
     page.addLine();
     const second = page.getLignesArray().at(1);
-    second.patchValue({ quantite: 1, prixUnitaire: null, prixUnitaireExact: null });
+    second.patchValue({ quantite: 1, prixUnitaire: null, prixUnitaireExact: null, remisePct: 0 });
 
     expect(page.totalHT()).toBeNull();
 
@@ -178,7 +284,7 @@ describe('PurchaseInvoiceCreatePage steps', () => {
   it('preserves the decimal text entered for the preview calculation', () => {
     const { page } = createPage();
     const line = page.getLignesArray().at(0);
-    line.patchValue({ quantite: 3, prixUnitaire: 10.001 });
+    line.patchValue({ quantite: 3, prixUnitaire: 10.001, remisePct: 0 });
     page.onPriceInput(0, { target: { value: '10.001' } } as unknown as Event);
 
     expect(page.lineTotal(0)?.toString()).toBe('30.003');

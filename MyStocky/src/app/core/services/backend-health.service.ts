@@ -73,6 +73,14 @@ export class BackendHealthService {
         if (companyName) {
           try { localStorage.setItem('smp.welcome.company', companyName); } catch { /* ignore */ }
         }
+        if (response.completed && !response.setupRequired && !this.localConfig.hasConfig()) {
+          this.localConfig.markSetupCompleted({
+            country: response.country ?? response.fiscalCountry ?? 'TN',
+            currency: response.currency,
+            language: 'fr',
+            vatRate: typeof response.defaultTaxRate === 'number' ? response.defaultTaxRate : undefined,
+          });
+        }
         const status: BackendHealthStatus = {
           state: response.state ?? 'READY',
           apiBaseUrl,

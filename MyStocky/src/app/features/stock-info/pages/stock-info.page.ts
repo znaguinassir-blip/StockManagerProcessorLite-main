@@ -1,4 +1,4 @@
-﻿import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -14,13 +14,14 @@ import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpEnumPipe } from '../../../shared/pipes/smp-enum.pipe';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { UiFormatterService } from '../../../core/services/ui-formatter.service';
 
 @Component({
   selector: 'app-stock-info-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpEnumPipe],
+  imports: [CommonModule, FormsModule, RouterLink, TranslatePipe, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpEnumPipe, SmpPaginationComponent],
   template: `
     <app-page-header
       [eyebrow]="(isAdmin() ? 'stockInfo.page.eyebrow_admin' : 'stockInfo.page.eyebrow_agent') | translate"
@@ -151,11 +152,15 @@ import { UiFormatterService } from '../../../core/services/ui-formatter.service'
           </div>
         </div>
 
-        <div class="pager" *ngIf="!store.loadingMovements() && store.movements().totalPages > 1">
-          <small>{{ 'stockInfo.movements.page_label' | translate:{ page: store.movements().page + 1, total: maxPageLabel() } }}</small>
-          <button class="smp-action-secondary btn-sm" type="button" [disabled]="!store.movements().hasPrevious" (click)="loadMovements(store.movements().page - 1)">{{ 'stockInfo.movements.prev' | translate }}</button>
-          <button class="smp-action-secondary btn-sm" type="button" [disabled]="!store.movements().hasNext" (click)="loadMovements(store.movements().page + 1)">{{ 'stockInfo.movements.next' | translate }}</button>
-        </div>
+        <app-smp-pagination
+          *ngIf="!store.loadingMovements()"
+          [page]="store.movements().page"
+          [totalPages]="store.movements().totalPages"
+          [totalElements]="store.movements().totalElements"
+          [pageSize]="store.movements().pageSize || 20"
+          [loading]="store.loadingMovements()"
+          (pageChange)="loadMovements($event)"
+        />
 
         <ng-template #emptyMovements>
           <app-empty-state icon="MVT" [title]="'stockInfo.movements.empty_title' | translate" [description]="'stockInfo.movements.empty_desc' | translate" />

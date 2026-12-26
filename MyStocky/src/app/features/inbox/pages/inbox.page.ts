@@ -8,6 +8,7 @@ import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { InboxReadService } from '../data/inbox-read.service';
 import { InboxEntry } from '../inbox.model';
 
@@ -18,6 +19,7 @@ import { InboxEntry } from '../inbox.model';
   imports: [
     CommonModule, RouterModule, TranslatePipe,
     PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent,
+    SmpPaginationComponent,
   ],
   template: `
     <app-page-header
@@ -98,17 +100,14 @@ import { InboxEntry } from '../inbox.model';
           }
         </div>
 
-        @if (totalPages() > 1) {
-          <div class="smp-pagination">
-            <button class="smp-btn smp-btn--text" [disabled]="currentPage() === 0" (click)="goToPage(currentPage() - 1)">
-              {{ 'common.previous' | translate }}
-            </button>
-            <span>{{ currentPage() + 1 }} / {{ totalPages() }}</span>
-            <button class="smp-btn smp-btn--text" [disabled]="currentPage() >= totalPages() - 1" (click)="goToPage(currentPage() + 1)">
-              {{ 'common.next' | translate }}
-            </button>
-          </div>
-        }
+        <app-smp-pagination
+          [page]="currentPage()"
+          [totalPages]="totalPages()"
+          [totalElements]="totalElements()"
+          [pageSize]="20"
+          [loading]="loading()"
+          (pageChange)="goToPage($event)"
+        />
       }
     </div>
   `,
@@ -153,10 +152,6 @@ import { InboxEntry } from '../inbox.model';
       margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap;
     }
     .smp-page__toolbar-start { display: flex; gap: 0.5rem; align-items: center; }
-    .smp-pagination {
-      display: flex; align-items: center; justify-content: center;
-      gap: 1rem; margin-top: 1.5rem;
-    }
   `],
 })
 export class InboxPage implements OnInit {

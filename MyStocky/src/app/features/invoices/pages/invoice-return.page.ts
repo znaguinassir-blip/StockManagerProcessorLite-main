@@ -13,6 +13,7 @@ import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { SmpFieldComponent } from '../../../shared/ui/smp-field.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { ConfirmModalComponent } from '../../../shared/ui/confirm-modal.component';
 import { getErrorMessage, mapBackendError } from '../../../shared/forms/form-error.mapper';
 import { InvoiceRepository } from '../data/invoice.repository';
@@ -32,7 +33,7 @@ import { isFinalPaidSale } from '../utils/receipt-eligibility.util';
   selector: 'app-invoice-return-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, NumericPadComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpButtonComponent, SmpFieldComponent, ConfirmModalComponent, TranslatePipe, SmpEnumPipe],
+  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, NumericPadComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpButtonComponent, SmpFieldComponent, SmpPaginationComponent, ConfirmModalComponent, TranslatePipe, SmpEnumPipe],
   template: `
     <app-page-header
       [eyebrow]="'invoices.return_page.header_eyebrow' | translate"
@@ -87,11 +88,15 @@ import { isFinalPaidSale } from '../utils/receipt-eligibility.util';
         </button>
       </div>
 
-      <div class="pager" *ngIf="!loadingRecent() && invoicePage().totalPages > 1">
-        <small>{{ invoicePage().page + 1 }} / {{ invoicePage().totalPages }}</small>
-        <button smpButton variant="secondary" type="button" [disabled]="!invoicePage().hasPrevious" (click)="loadInvoicePage(invoicePage().page - 1)">{{ 'stock.dashboard.prev' | translate }}</button>
-        <button smpButton variant="secondary" type="button" [disabled]="!invoicePage().hasNext" (click)="loadInvoicePage(invoicePage().page + 1)">{{ 'stock.dashboard.next' | translate }}</button>
-      </div>
+      <app-smp-pagination
+        *ngIf="!loadingRecent()"
+        [page]="invoicePage().page"
+        [totalPages]="invoicePage().totalPages"
+        [totalElements]="invoicePage().totalElements"
+        [pageSize]="invoicePage().pageSize || 20"
+        [loading]="loadingRecent()"
+        (pageChange)="loadInvoicePage($event)"
+      />
 
       <ng-template #emptyInvoiceChoices>
         <app-empty-state

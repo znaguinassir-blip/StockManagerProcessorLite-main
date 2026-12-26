@@ -19,7 +19,16 @@ import { ProductCompositionService } from '../../../features/products/services/p
     :host { display: block; min-width: 0; }
     :host ::ng-deep .smp-field { min-width: 0; gap: 2px; font-size: .65rem; }
     :host ::ng-deep .field-label { margin: 0; text-transform: uppercase; }
-    .smp-input { width: 100%; min-width: 0; min-height: 30px; padding: 3px 6px; font-size: .8rem; }
+    .smp-input {
+      width: 100%;
+      min-width: 0;
+      height: var(--smp-density-control-height, 36px);
+      min-height: var(--smp-density-control-height, 36px);
+      padding: 0 10px;
+      border-radius: var(--smp-radius-sm, 8px);
+      font-size: var(--smp-text-sm);
+      font-weight: 600;
+    }
     .smp-input.compact {
       height: 34px;
       min-height: 34px;

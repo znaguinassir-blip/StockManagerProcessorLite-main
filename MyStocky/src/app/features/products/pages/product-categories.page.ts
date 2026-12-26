@@ -17,6 +17,7 @@ import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { CategoryRepository } from '../data/category.repository';
 import { ProductPage, ProductRepository } from '../data/product.repository';
 import { CategoryUpsertRequest, ProductCategory } from '../models/category.model';
@@ -54,6 +55,7 @@ type TreeFilterMode = 'all' | 'empty' | 'roots';
     ProductSelectorComponent,
     ConfirmModalComponent,
     SmpButtonComponent,
+    SmpPaginationComponent,
   ],
   template: `
     <app-page-header
@@ -391,15 +393,15 @@ type TreeFilterMode = 'all' | 'empty' | 'roots';
               >{{ 'products.categories.selectedCount' | translate:{ count: selectedProductCount() } }}</span>
               <span class="classified-total">{{ productsPage()?.totalElements ?? 0 }} {{ 'products.categories.productsClassified' | translate }}</span>
             </div>
-            <div class="pager-inline">
-              <button smpButton variant="secondary" size="sm" type="button" [disabled]="productPageIndex() === 0 || loadingProducts()" (click)="changeProductPage(-1)">
-                {{ 'products.categories.previous' | translate }}
-              </button>
-              <b class="tabular">{{ 'products.categories.pageIndicator' | translate:{ current: productPageIndex() + 1, total: productsPage()?.totalPages || 1 } }}</b>
-              <button smpButton variant="secondary" size="sm" type="button" [disabled]="!canNextProducts() || loadingProducts()" (click)="changeProductPage(1)">
-                {{ 'products.categories.next' | translate }}
-              </button>
-            </div>
+            <app-smp-pagination
+              [compact]="true"
+              [page]="productPageIndex()"
+              [totalPages]="productsPage()?.totalPages || 0"
+              [totalElements]="productsPage()?.totalElements || 0"
+              [pageSize]="productsPage()?.size || 20"
+              [loading]="loadingProducts()"
+              (pageChange)="goToProductPage($event)"
+            />
           </div>
 
           <div class="bulk-assignment-bar" *ngIf="isAdmin() && selectedProductCount() > 0">
@@ -1695,6 +1697,10 @@ export class ProductCategoriesPage implements OnInit {
     const next = Math.max(0, this.productPageIndex() + delta);
     this.productPageIndex.set(next);
     this.loadProducts();
+  }
+
+  goToProductPage(page: number): void {
+    this.changeProductPage(page - this.productPageIndex());
   }
 
   canNextProducts(): boolean {

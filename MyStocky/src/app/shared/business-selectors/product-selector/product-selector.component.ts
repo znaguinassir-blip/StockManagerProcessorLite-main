@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitter, Input, Output, ViewChild, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, ElementRef, EventEmitter, HostListener, Input, Output, ViewChild, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe, TranslateService } from '@ngx-translate/core';
@@ -11,17 +11,18 @@ import { resolveProductSalePrice } from '../../../features/products/models/produ
 import { CatalogProductSelection, CatalogSaleUnitOption, ProductSuggestionCardComponent } from '../../../features/products/components/product-suggestion-card.component';
 import { SmpButtonComponent } from '../../ui/smp-button.component';
 import { SmpPaginationComponent } from '../../ui/smp-pagination.component';
+import { SmpIconComponent } from '../../ui/smp-icon.component';
 
 @Component({
   selector: 'app-product-selector',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslatePipe, ProductSuggestionCardComponent, SmpButtonComponent, SmpPaginationComponent],
+  imports: [CommonModule, FormsModule, TranslatePipe, ProductSuggestionCardComponent, SmpButtonComponent, SmpPaginationComponent, SmpIconComponent],
   template: `
-    <section class="ps-root" [class.embedded]="embedded" [class.catalog-mode]="catalogMode">
+    <section class="ps-root" [class.embedded]="embedded" [class.catalog-mode]="catalogMode" [class.dropdown-open]="!catalogMode && suggestions().length && suggestionsVisible">
       <div class="ps-head" *ngIf="!noHeader">
         <div>
-          <span class="smp-pill">{{ eyebrow }}</span>
+          <span class="ps-kicker" *ngIf="eyebrow">{{ eyebrow }}</span>
           <h3>{{ title }}</h3>
           <p>{{ description }}</p>
         </div>
@@ -29,25 +30,36 @@ import { SmpPaginationComponent } from '../../ui/smp-pagination.component';
       </div>
 
       <div class="ps-input-row">
-        <input
-          #searchInput
-          [(ngModel)]="query"
-          [name]="inputName"
-          (input)="onInput()"
-          (keydown)="onKeydown($event)"
-          (blur)="onBlur()"
-          autocomplete="off"
-          [placeholder]="placeholder"
-          [attr.aria-label]="ariaLabel || ('products.business_search.search_aria' | translate)"
-          [attr.role]="catalogMode ? 'searchbox' : 'combobox'"
-          [attr.aria-expanded]="catalogMode ? null : suggestions().length > 0 && suggestionsVisible"
-          [attr.aria-controls]="'ps-listbox'"
-          [attr.aria-activedescendant]="!catalogMode && highlightedIndex >= 0 ? 'ps-option-' + highlightedIndex : null"
-          [attr.aria-autocomplete]="catalogMode ? null : 'list'"
-          [disabled]="disabled"
-        />
-        <button smpButton variant="secondary" type="button" (click)="confirmScan()" [disabled]="disabled">{{ 'products.business_search.scan_btn' | translate }}</button>
-        <button smpButton variant="secondary" class="ghost" *ngIf="query" type="button" (click)="clear()" [disabled]="disabled">{{ 'products.business_search.clear_btn' | translate }}</button>
+        <div class="ps-input-wrap">
+          <span class="ps-search-icon" aria-hidden="true">
+            <smp-icon name="search" size="sm" />
+          </span>
+          <input
+            #searchInput
+            [(ngModel)]="query"
+            [name]="inputName"
+            (input)="onInput()"
+            (keydown)="onKeydown($event)"
+            (blur)="onBlur()"
+            autocomplete="off"
+            [placeholder]="placeholder"
+            [attr.aria-label]="ariaLabel || ('products.business_search.search_aria' | translate)"
+            [attr.role]="catalogMode ? 'searchbox' : 'combobox'"
+            [attr.aria-expanded]="catalogMode ? null : suggestions().length > 0 && suggestionsVisible"
+            [attr.aria-controls]="'ps-listbox'"
+            [attr.aria-activedescendant]="!catalogMode && highlightedIndex >= 0 ? 'ps-option-' + highlightedIndex : null"
+            [attr.aria-autocomplete]="catalogMode ? null : 'list'"
+            [disabled]="disabled"
+          />
+        </div>
+        <button smpButton variant="primary" size="md" type="button" (click)="confirmScan()" [disabled]="disabled">
+          <smp-icon name="search" size="xs" />
+          <span>{{ 'products.business_search.scan_btn' | translate }}</span>
+        </button>
+        <button smpButton variant="secondary" size="md" *ngIf="query" type="button" (click)="clear()" [disabled]="disabled">
+          <smp-icon name="x" size="xs" />
+          <span>{{ 'products.business_search.clear_btn' | translate }}</span>
+        </button>
       </div>
 
       <div class="catalog-status" *ngIf="catalogMode" aria-live="polite" [attr.aria-busy]="catalogLoading()">
@@ -63,7 +75,7 @@ import { SmpPaginationComponent } from '../../ui/smp-pagination.component';
       <div class="catalog-loading-grid" *ngIf="catalogMode && catalogLoading() && suggestions().length === 0" aria-hidden="true">
         <span class="catalog-card-skeleton" *ngFor="let skeleton of catalogSkeletonCards"></span>
       </div>
-      <div class="ps-suggestions" *ngIf="suggestions().length" [class.visible]="catalogMode || suggestionsVisible"
+      <div class="ps-suggestions" *ngIf="suggestions().length && (catalogMode || suggestionsVisible)" [class.visible]="catalogMode || suggestionsVisible"
            [class.catalog-grid]="catalogMode" [class.catalog-loading]="catalogMode && catalogLoading()" id="ps-listbox" [attr.role]="catalogMode ? null : 'listbox'">
         <app-product-suggestion-card
           *ngFor="let product of suggestions(); let i = index; trackBy: trackByIndex"
@@ -87,6 +99,7 @@ import { SmpPaginationComponent } from '../../ui/smp-pagination.component';
       </div>
       <app-smp-pagination
         *ngIf="catalogMode"
+        [compact]="true"
         [page]="catalogPage()"
         [totalPages]="catalogTotalPages()"
         [totalElements]="catalogTotalElements()"
@@ -96,39 +109,124 @@ import { SmpPaginationComponent } from '../../ui/smp-pagination.component';
     </section>
   `,
   styles: [`
-    .ps-root{padding:14px;display:grid;gap:12px;position:relative;min-width:0}
-    .ps-root.embedded{padding:0;border:0;box-shadow:none;background:transparent}
-    .ps-root.embedded .ps-head{padding:0}
-    .ps-root.embedded .ps-input-row{padding:0}
-    .ps-root.embedded .ps-suggestions{padding-top:2px}
-    .ps-head{display:flex;justify-content:space-between;gap:var(--smp-space-3);align-items:start}
-    h3{margin:8px 0 4px;font-size:1.08rem;letter-spacing:-.035em}
-    p{margin:0;color:var(--smp-muted);line-height:1.45}
-    small{color:var(--smp-muted);font-weight:800}
-    small.found{color:var(--smp-success)}small.missing{color:var(--smp-warning)}
-    .ps-input-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:var(--smp-space-2);align-items:center}
-    input{min-width:0;border:1px solid var(--smp-border);background:var(--smp-surface-soft);color:var(--smp-text);border-radius:15px;padding:var(--smp-space-3);outline:0;font-weight:700}
-    input:focus{border-color:var(--smp-role-accent,var(--smp-primary));box-shadow:0 0 0 3px var(--smp-role-soft,var(--smp-primary-soft))}
-    .ps-suggestions{display:grid;gap:8px;position:absolute;top:100%;left:0;right:0;z-index:200;background:var(--smp-surface);border:1px solid var(--smp-border);border-radius:12px;padding:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);margin-top:2px}
-    .ps-suggestions.visible{display:grid}
-    .ps-suggestions.catalog-grid{position:static;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));border:0;padding:0;box-shadow:none;margin:0;min-height:220px;align-content:start}
-    .ps-suggestions.catalog-grid.catalog-loading{opacity:.72}
-    .catalog-status{color:var(--smp-muted);font-size:.84rem;min-height:1.4em;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-    .catalog-feedback{color:var(--smp-success);font-weight:700}
-    .catalog-loading-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:8px}
-    .catalog-card-skeleton{height:188px;border:1px solid var(--smp-border);border-radius:16px;background:linear-gradient(100deg,var(--smp-surface-soft) 35%,var(--smp-surface-raised) 50%,var(--smp-surface-soft) 65%);background-size:220% 100%;animation:catalog-shimmer 1.4s ease-in-out infinite}
-    @keyframes catalog-shimmer{to{background-position-x:-220%}}
-    .highlighted{outline:2px solid var(--smp-primary);border-radius:8px}
-    @media(max-width:760px){.ps-head,.ps-input-row{display:grid;grid-template-columns:1fr}}
+    .ps-root { padding: var(--smp-space-4); display: grid; gap: var(--smp-space-3); position: relative; min-width: 0; }
+    .ps-root.dropdown-open { z-index: 320; }
+    .ps-root.embedded { padding: 0; border: 0; box-shadow: none; background: transparent; }
+    .ps-root.embedded .ps-head,
+    .ps-root.embedded .ps-input-row { padding: 0; }
+    .ps-head {
+      display: flex;
+      justify-content: space-between;
+      gap: var(--smp-space-3);
+      align-items: flex-end;
+      padding-bottom: var(--smp-space-3);
+      border-bottom: 1px solid var(--smp-border-soft);
+    }
+    .ps-kicker {
+      display: inline-block;
+      margin-bottom: 4px;
+      font-size: var(--smp-text-xs);
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--smp-step-accent, var(--smp-primary));
+    }
+    h3 { margin: 0 0 3px; font-size: 1rem; font-weight: 700; letter-spacing: -0.015em; color: var(--smp-text); }
+    p { margin: 0; color: var(--smp-muted); font-size: var(--smp-text-sm); line-height: 1.45; }
+    small { color: var(--smp-muted); font-size: var(--smp-text-xs); font-weight: 600; white-space: nowrap; }
+    small.found { color: var(--smp-success-text, var(--smp-success)); }
+    small.missing { color: var(--smp-warning-text, var(--smp-warning)); }
+    .ps-input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--smp-space-2); align-items: center; }
+    .ps-input-wrap { position: relative; display: flex; align-items: center; min-width: 0; }
+    .ps-search-icon {
+      position: absolute;
+      inset-inline-start: 12px;
+      display: grid;
+      place-items: center;
+      color: var(--smp-muted);
+      pointer-events: none;
+    }
+    input {
+      width: 100%;
+      min-width: 0;
+      height: 38px;
+      min-height: 38px;
+      border: 1px solid var(--smp-border);
+      background: var(--smp-bg-input, var(--smp-surface));
+      color: var(--smp-text);
+      border-radius: var(--smp-radius-sm, 8px);
+      padding-block: 0;
+      padding-inline: 36px 12px;
+      outline: 0;
+      font-size: var(--smp-text-base);
+      font-weight: 550;
+      transition: border-color var(--smp-transition-fast), box-shadow var(--smp-transition-fast);
+    }
+    input::placeholder { color: var(--smp-muted); font-weight: 400; }
+    input:focus {
+      border-color: var(--smp-step-accent, var(--smp-role-accent, var(--smp-primary)));
+      box-shadow: 0 0 0 3px var(--smp-step-accent-soft, var(--smp-role-soft, var(--smp-primary-soft)));
+    }
+    .ps-suggestions {
+      display: grid;
+      gap: 6px;
+      position: absolute;
+      top: calc(100% + 4px);
+      inset-inline: 0;
+      z-index: 320;
+      background: var(--smp-surface-raised, var(--smp-surface));
+      border: 1px solid var(--smp-border-strong, var(--smp-border));
+      border-radius: var(--smp-radius-md, 10px);
+      padding: 8px;
+      box-shadow: var(--smp-shadow-lg, 0 14px 32px rgba(15, 23, 42, 0.14));
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .ps-suggestions.visible { display: grid; }
+    .ps-suggestions.catalog-grid {
+      position: static;
+      max-height: none;
+      overflow: visible;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
+      border: 0;
+      padding: 0;
+      box-shadow: none;
+      margin: 0;
+      min-height: 220px;
+      align-content: start;
+      background: transparent;
+    }
+    .ps-suggestions.catalog-grid.catalog-loading { opacity: 0.72; }
+    .catalog-status { color: var(--smp-muted); font-size: .84rem; min-height: 1.4em; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .catalog-feedback { color: var(--smp-success-text, var(--smp-success)); font-weight: 700; }
+    .catalog-loading-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; }
+    .catalog-card-skeleton { height: 188px; border: 1px solid var(--smp-border); border-radius: 10px; background: linear-gradient(100deg, var(--smp-surface-soft) 35%, var(--smp-surface-raised) 50%, var(--smp-surface-soft) 65%); background-size: 220% 100%; animation: catalog-shimmer 1.4s ease-in-out infinite; }
+    @keyframes catalog-shimmer { to { background-position-x: -220%; } }
+    .highlighted { outline: 2px solid var(--smp-step-accent, var(--smp-primary)); border-radius: var(--smp-radius-sm, 8px); }
+    @media (max-width: 760px) {
+      .ps-head { flex-direction: column; align-items: flex-start; }
+      small { white-space: normal; }
+      .ps-input-row { grid-template-columns: 1fr; }
+    }
   `],
 })
 export class ProductSelectorComponent {
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly translate = inject(TranslateService);
   private readonly repository = inject(ProductRepository);
   private readonly currencySvc = inject(CurrencyService);
   private readonly destroyRef = inject(DestroyRef);
   private readonly terms = new Subject<string>();
   @ViewChild('searchInput') private readonly searchInput?: ElementRef<HTMLInputElement>;
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (this.catalogMode || !this.suggestionsVisible) return;
+    const target = event.target as Node | null;
+    if (target && !this.hostRef.nativeElement.contains(target)) {
+      this.suggestionsVisible = false;
+    }
+  }
 
   readonly trackByIndex = (i: number) => i;
 

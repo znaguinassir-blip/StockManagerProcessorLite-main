@@ -129,7 +129,15 @@ export const WORKSPACES: WorkspaceDefinition[] = [
         route: '/app/invoices/history',
         icon: 'FA',
         roles: ['ADMIN', 'AGENT'],
-        matchPrefixes: ['/app/invoices/history', '/app/invoices/receipts', '/app/invoices/print', '/app/invoices/returns'],
+        matchPrefixes: ['/app/invoices/history', '/app/invoices/returns'],
+      },
+      {
+        id: 'ent-documents',
+        labelKey: 'workspaces.entreprise.nav.documents',
+        route: '/app/invoices/documents',
+        icon: 'SL',
+        roles: ['ADMIN', 'AGENT'],
+        matchPrefixes: ['/app/invoices/documents', '/app/invoices/receipts', '/app/invoices/print'],
       },
       {
         id: 'ent-purchases',

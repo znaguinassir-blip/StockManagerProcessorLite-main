@@ -60,11 +60,20 @@ export interface ShellNotificationItem {
   changeDetection: ChangeDetectionStrategy.OnPush,
   animations: [routeTransition],
   template: `
-    <div class="shell" [class.collapsed]="collapsed()" [class.mobile-open]="mobileNavOpen()" [ngClass]="roleClass()">
+    <div class="shell" [class.collapsed]="effectiveCollapsed()" [class.mobile-open]="mobileNavOpen()" [attr.data-tier]="deviceTier()" [ngClass]="roleClass()">
       <div class="mobile-backdrop" *ngIf="mobileNavOpen()" (click)="mobileNavOpen.set(false)" aria-hidden="true"></div>
 
       <aside class="sidebar" [attr.aria-label]="'workspaces.hub.title' | translate">
-        <div class="brand" [routerLink]="['/app/home']" [title]="'app.name' | translate">
+        <div
+          class="brand"
+          [routerLink]="['/app/home']"
+          [attr.aria-label]="'app.name' | translate"
+          (mouseenter)="showTooltip($event, 'app.name')"
+          (mouseleave)="hideTooltip()"
+          (focusin)="showTooltip($event, 'app.name')"
+          (focusout)="hideTooltip()"
+          (click)="closeMobileNav(); hideTooltip()"
+        >
           <img class="brand-mark" src="assets/icone_512.webp" alt="SMP Lite" />
           <div class="brand-copy">
             <strong>{{ 'app.name' | translate }}</strong>
@@ -72,7 +81,7 @@ export interface ShellNotificationItem {
           </div>
         </div>
 
-        <nav class="nav" [attr.aria-label]="'workspaces.hub.title' | translate">
+        <nav class="nav" [attr.aria-label]="'workspaces.hub.title' | translate" (scroll)="hideTooltip()">
           <!-- Home mode: compact workspace switcher -->
           <ng-container *ngIf="!activeWorkspace()">
             <a
@@ -80,8 +89,12 @@ export interface ShellNotificationItem {
               class="nav-ws-link"
               [class.active]="isHomeActive()"
               [attr.aria-current]="isHomeActive() ? 'page' : null"
-              [attr.title]="collapsed() ? ('workspaces.hub.home_nav' | translate) : null"
-              (click)="closeMobileNav()"
+              [attr.aria-label]="effectiveCollapsed() ? ('workspaces.hub.home_nav' | translate) : null"
+              (mouseenter)="showTooltip($event, 'workspaces.hub.home_nav')"
+              (mouseleave)="hideTooltip()"
+              (focus)="showTooltip($event, 'workspaces.hub.home_nav')"
+              (blur)="hideTooltip()"
+              (click)="closeMobileNav(); hideTooltip()"
             >
               <ng-container *ngTemplateOutlet="navIcon; context: { icon: 'DB' }" />
               <span class="nav-copy"><strong>{{ 'workspaces.hub.home_nav' | translate }}</strong></span>
@@ -93,8 +106,12 @@ export interface ShellNotificationItem {
               *ngFor="let ws of availableWorkspaces(); trackBy: trackByWorkspace"
               [routerLink]="workspaceHome(ws)"
               class="nav-ws-link"
-              [attr.title]="collapsed() ? (ws.labelKey | translate) : null"
-              (click)="closeMobileNav()"
+              [attr.aria-label]="effectiveCollapsed() ? (ws.labelKey | translate) : null"
+              (mouseenter)="showTooltip($event, ws.labelKey)"
+              (mouseleave)="hideTooltip()"
+              (focus)="showTooltip($event, ws.labelKey)"
+              (blur)="hideTooltip()"
+              (click)="closeMobileNav(); hideTooltip()"
             >
               <ng-container *ngTemplateOutlet="navIcon; context: { icon: ws.icon }" />
               <span class="nav-copy"><strong>{{ ws.labelKey | translate }}</strong></span>
@@ -106,8 +123,12 @@ export interface ShellNotificationItem {
             <a
               [routerLink]="['/app/home']"
               class="nav-back-home"
-              [attr.title]="collapsed() ? ('workspaces.hub.back_home' | translate) : null"
-              (click)="closeMobileNav()"
+              [attr.aria-label]="effectiveCollapsed() ? ('workspaces.hub.back_home' | translate) : null"
+              (mouseenter)="showTooltip($event, 'workspaces.hub.back_home')"
+              (mouseleave)="hideTooltip()"
+              (focus)="showTooltip($event, 'workspaces.hub.back_home')"
+              (blur)="hideTooltip()"
+              (click)="closeMobileNav(); hideTooltip()"
             >
               <b class="ws-back-arrow" aria-hidden="true">
                 <smp-icon name="arrow-left" size="sm" [rtlFlip]="true" />
@@ -115,7 +136,7 @@ export interface ShellNotificationItem {
               <span class="nav-copy"><strong>{{ 'workspaces.hub.back_home' | translate }}</strong></span>
             </a>
 
-            <div class="ws-context-card" [attr.data-tone]="ws.tone" *ngIf="!collapsed()">
+            <div class="ws-context-card" [attr.data-tone]="ws.tone" *ngIf="!effectiveCollapsed()">
               <ng-container *ngTemplateOutlet="navIcon; context: { icon: ws.icon }" />
               <div class="ws-context-copy">
                 <span class="ws-context-label">{{ 'workspaces.hub.active_space' | translate }}</span>
@@ -127,7 +148,7 @@ export interface ShellNotificationItem {
 
             <ng-container *ngFor="let item of activeWorkspaceItems(); let i = index; trackBy: trackByWorkspaceItem">
               <div
-                *ngIf="shouldShowGroupHeader(i, item) && !collapsed()"
+                *ngIf="shouldShowGroupHeader(i, item) && !effectiveCollapsed()"
                 class="nav-group-label"
                 [class.first]="i === 0"
                 role="presentation"
@@ -135,7 +156,7 @@ export interface ShellNotificationItem {
                 {{ item.groupKey! | translate }}
               </div>
               <hr
-                *ngIf="shouldShowGroupHeader(i, item) && collapsed() && i > 0"
+                *ngIf="shouldShowGroupHeader(i, item) && effectiveCollapsed() && i > 0"
                 class="nav-divider nav-group-sep"
               />
               <a
@@ -143,8 +164,12 @@ export interface ShellNotificationItem {
                 class="nav-ws-item"
                 [class.active]="isWorkspaceItemActive(item)"
                 [attr.aria-current]="isWorkspaceItemActive(item) ? 'page' : null"
-                [attr.title]="collapsed() ? (item.labelKey | translate) : null"
-                (click)="closeMobileNav()"
+                [attr.aria-label]="effectiveCollapsed() ? (item.labelKey | translate) : null"
+                (mouseenter)="showTooltip($event, item.labelKey)"
+                (mouseleave)="hideTooltip()"
+                (focus)="showTooltip($event, item.labelKey)"
+                (blur)="hideTooltip()"
+                (click)="closeMobileNav(); hideTooltip()"
               >
                 <ng-container *ngTemplateOutlet="navIcon; context: { icon: item.icon }" />
                 <span class="nav-copy"><strong>{{ item.labelKey | translate }}</strong></span>
@@ -160,72 +185,65 @@ export interface ShellNotificationItem {
         </ng-template>
 
         <div class="sidebar-footer">
-          <div class="role-card" [attr.title]="collapsed() ? ((session.role() ?? 'AGENT') | smpEnum:'role') : null">
+          <div
+            class="role-card"
+            (mouseenter)="showRoleTooltip($event)"
+            (mouseleave)="hideTooltip()"
+          >
             <img [src]="persona().icon" class="role-icon" alt="" />
             <div class="role-copy">
               <strong>{{ (session.role() ?? 'AGENT') | smpEnum:'role' }}</strong>
               <span>{{ user()?.fullName || (persona().focusKey | translate) }}</span>
             </div>
           </div>
-          <button
-            class="logout"
-            type="button"
-            (click)="logout()"
-            [attr.aria-label]="'shell.logout' | translate"
-            [attr.title]="collapsed() ? ('shell.logout' | translate) : null"
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
-              <polyline points="16 17 21 12 16 7"></polyline>
-              <line x1="21" y1="12" x2="9" y2="12"></line>
-            </svg>
-            <span>{{ 'shell.logout' | translate }}</span>
-          </button>
         </div>
       </aside>
 
+      <div
+        class="sidebar-tooltip"
+        *ngIf="tooltip() as tip"
+        [class.is-rtl]="tip.rtl"
+        [style.top.px]="tip.top"
+        [style.left.px]="tip.rtl ? null : tip.offset"
+        [style.right.px]="tip.rtl ? tip.offset : null"
+        role="tooltip"
+      >
+        {{ tip.text }}
+      </div>
+
       <main class="main">
-        <header class="topbar" [class.sidebar-is-collapsed]="collapsed()">
+        <header class="topbar" [class.sidebar-is-collapsed]="effectiveCollapsed()">
           <div class="topbar-start">
             <button
               smpButton
               variant="icon"
               size="sm"
-              class="sidebar-toggle-btn"
+              class="sidebar-toggle-btn header-icon-btn"
               type="button"
               (click)="toggleSidebar()"
-              [attr.aria-expanded]="!collapsed()"
-              [attr.aria-label]="(collapsed() ? 'shell.sidebar_expand' : 'shell.sidebar_collapse') | translate"
-              [title]="(collapsed() ? 'shell.sidebar_expand' : 'shell.sidebar_collapse') | translate"
+              [attr.aria-expanded]="!effectiveCollapsed()"
+              [attr.aria-label]="(effectiveCollapsed() ? 'shell.sidebar_expand' : 'shell.sidebar_collapse') | translate"
+              [title]="(effectiveCollapsed() ? 'shell.sidebar_expand' : 'shell.sidebar_collapse') | translate"
             >
-              <svg *ngIf="!collapsed()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                <line x1="9" y1="3" x2="9" y2="21"></line>
-                <polyline points="15 10 13 12 15 14"></polyline>
-              </svg>
-              <svg *ngIf="collapsed()" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2"></rect>
-                <line x1="9" y1="3" x2="9" y2="21"></line>
-                <polyline points="13 10 15 12 13 14"></polyline>
-              </svg>
+              <smp-icon [name]="effectiveCollapsed() ? 'panel-left-open' : 'panel-left-close'" size="sm" [rtlFlip]="true" />
             </button>
 
             <button
               smpButton
               variant="icon"
               size="sm"
-              class="mobile-menu"
+              class="mobile-menu header-icon-btn"
               type="button"
               (click)="toggleMobileNav()"
               [attr.aria-expanded]="mobileNavOpen()"
               [attr.aria-label]="'shell.mobile_menu' | translate"
             >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="17" height="17" aria-hidden="true">
-                <line x1="3" y1="12" x2="21" y2="12"></line>
-                <line x1="3" y1="6" x2="21" y2="6"></line>
-                <line x1="3" y1="18" x2="21" y2="18"></line>
-              </svg>
+              <smp-icon name="menu" size="sm" />
             </button>
+
+            <a class="mobile-brand-mark-link" [routerLink]="['/app/home']" [attr.aria-label]="'app.name' | translate">
+              <img class="mobile-brand-mark" src="assets/icone_512.webp" alt="SMP Lite" />
+            </a>
 
             <div class="breadcrumb-block">
               <nav class="breadcrumb" [attr.aria-label]="'shell.breadcrumb_aria' | translate">
@@ -236,6 +254,7 @@ export interface ShellNotificationItem {
                 </ng-container>
               </nav>
               <h1 class="page-heading">{{ activeTitle() | translate }}</h1>
+              <span class="mobile-brand-title">{{ 'app.name' | translate }}</span>
             </div>
           </div>
 
@@ -245,10 +264,7 @@ export interface ShellNotificationItem {
             (click)="commandPaletteOpen.set(true)"
             [attr.aria-label]="'workspaces.palette.title' | translate"
           >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
+            <smp-icon name="search" size="xs" />
             <span class="cmd-trigger-label">{{ 'workspaces.shell.search_trigger' | translate }}</span>
             <kbd class="cmd-kbd">Ctrl K</kbd>
           </button>
@@ -269,55 +285,85 @@ export interface ShellNotificationItem {
               </span>
             </a>
 
+            <span class="topbar-sep sep-actions" aria-hidden="true"></span>
+
             <div class="quick-actions-desktop">
               <a
                 smpButton
                 [variant]="saleRequiresSession() ? 'warning' : 'primary'"
                 size="sm"
+                class="topbar-quick-btn"
                 [routerLink]="saleShortcutRoute()"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="13" height="13" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                <smp-icon name="plus" size="xs" [strokeWidth]="2.2" />
                 <span>{{ saleShortcutLabelKey() | translate }}</span>
               </a>
               <a
                 smpButton
                 variant="secondary"
                 size="sm"
+                class="topbar-quick-btn"
                 *ngIf="session.role() === 'ADMIN'"
                 [routerLink]="['/app/stock/receiving/new']"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" width="13" height="13" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
+                <smp-icon name="plus" size="xs" [strokeWidth]="2.2" />
                 <span>{{ 'workspaces.shell.quick_purchase' | translate }}</span>
               </a>
             </div>
 
-            <!-- Overflow actions menu on compact viewports -->
+            <!-- Overflow actions menu on laptop / tablet / mobile -->
             <div class="menu-anchor actions-overflow-anchor" (click)="$event.stopPropagation()">
               <button
                 smpButton
-                variant="secondary"
+                [variant]="saleRequiresSession() ? 'warning' : 'secondary'"
                 size="sm"
+                class="topbar-quick-btn actions-trigger-btn"
                 type="button"
                 (click)="toggleMenu('actions')"
                 [attr.aria-expanded]="openMenu() === 'actions'"
+                [attr.aria-label]="'shell.more_actions' | translate"
+                [title]="'shell.more_actions' | translate"
               >
-                <span>{{ 'shell.more_actions' | translate }}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                <smp-icon name="plus" size="xs" class="actions-plus-icon" [strokeWidth]="2.2" />
+                <span class="actions-trigger-label">{{ 'shell.more_actions' | translate }}</span>
+                <smp-icon name="chevron-down" size="xs" class="actions-chevron-icon" />
               </button>
-              <div class="topbar-popover" *ngIf="openMenu() === 'actions'" role="menu">
+              <div class="topbar-popover popover-actions" *ngIf="openMenu() === 'actions'" role="menu">
+                <div class="popover-location-row" [class.unavailable]="locationContext().state !== 'ok'">
+                  <smp-icon name="map-pin" size="xs" />
+                  <ng-container *ngIf="locationContext().state === 'ok'">
+                    <b>{{ locationContext().code }}</b>
+                    <span>{{ locationContext().label }}</span>
+                  </ng-container>
+                  <ng-container *ngIf="locationContext().state !== 'ok'">
+                    <span>{{ 'shell.location_unavailable' | translate }}</span>
+                  </ng-container>
+                </div>
                 <a class="popover-item" role="menuitem" [routerLink]="saleShortcutRoute()" (click)="closeMenus()">
-                  <strong>{{ saleShortcutLabelKey() | translate }}</strong>
+                  <span class="popover-item-main">
+                    <smp-icon name="plus" size="xs" />
+                    <strong>{{ saleShortcutLabelKey() | translate }}</strong>
+                  </span>
                 </a>
                 <a class="popover-item" role="menuitem" *ngIf="session.role() === 'ADMIN'" [routerLink]="['/app/stock/receiving/new']" (click)="closeMenus()">
-                  <span>{{ 'workspaces.shell.quick_purchase' | translate }}</span>
+                  <span class="popover-item-main">
+                    <smp-icon name="plus" size="xs" />
+                    <span>{{ 'workspaces.shell.quick_purchase' | translate }}</span>
+                  </span>
                 </a>
                 <a class="popover-item" role="menuitem" [routerLink]="['/app/pos-management/daily-session']" (click)="closeMenus()">
-                  <span>{{ 'shell.session_open_cta' | translate }}</span>
+                  <span class="popover-item-main">
+                    <smp-icon name="clock" size="xs" />
+                    <span>{{ 'shell.session_open_cta' | translate }}</span>
+                  </span>
                 </a>
               </div>
             </div>
 
-            <span class="location-pill" [class.unavailable]="locationContext().state !== 'ok'" [attr.aria-label]="'shell.location_aria' | translate">
+            <span class="topbar-sep sep-utils" aria-hidden="true"></span>
+
+            <span class="location-pill" [class.unavailable]="locationContext().state !== 'ok'" [attr.aria-label]="'shell.location_aria' | translate" [title]="locationContext().state === 'ok' ? (locationContext().code + ' — ' + locationContext().label) : ('shell.location_unavailable' | translate)">
+              <smp-icon name="map-pin" size="xs" class="loc-icon" />
               <ng-container *ngIf="locationContext().state === 'ok'">
                 <b>{{ locationContext().code }}</b>
                 <span class="loc-label">{{ locationContext().label }}</span>
@@ -332,17 +378,14 @@ export interface ShellNotificationItem {
                 smpButton
                 variant="icon"
                 size="sm"
-                class="notif-btn"
+                class="notif-btn header-icon-btn"
                 type="button"
                 (click)="toggleMenu('notifications')"
                 [attr.aria-expanded]="openMenu() === 'notifications'"
                 [attr.aria-label]="'shell.notifications' | translate"
                 [title]="'shell.notifications' | translate"
               >
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                  <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
-                  <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
-                </svg>
+                <smp-icon name="bell" size="sm" />
                 <span class="notif-count tabular" *ngIf="unreadNotificationsCount() > 0">{{ unreadNotificationsCount() }}</span>
               </button>
               <div class="topbar-popover popover-wide" *ngIf="openMenu() === 'notifications'" role="dialog" [attr.aria-label]="'shell.notifications' | translate">
@@ -383,27 +426,17 @@ export interface ShellNotificationItem {
                 smpButton
                 variant="icon"
                 size="sm"
+                class="header-icon-btn"
                 type="button"
                 (click)="theme.toggle()"
                 [attr.aria-label]="'shell.toggle_theme' | translate"
                 [title]="'shell.toggle_theme' | translate"
               >
-                <svg *ngIf="theme.effectiveTheme() === 'dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                  <circle cx="12" cy="12" r="5"></circle>
-                  <line x1="12" y1="1" x2="12" y2="3"></line>
-                  <line x1="12" y1="21" x2="12" y2="23"></line>
-                  <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
-                  <line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
-                  <line x1="1" y1="12" x2="3" y2="12"></line>
-                  <line x1="21" y1="12" x2="23" y2="12"></line>
-                  <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
-                  <line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
-                </svg>
-                <svg *ngIf="theme.effectiveTheme() !== 'dark'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="16" height="16" aria-hidden="true">
-                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-                </svg>
+                <smp-icon [name]="theme.effectiveTheme() === 'dark' ? 'sun' : 'moon'" size="sm" />
               </button>
             </div>
+
+            <span class="topbar-sep sep-account" aria-hidden="true"></span>
 
             <div class="menu-anchor" (click)="$event.stopPropagation()">
               <button
@@ -415,27 +448,41 @@ export interface ShellNotificationItem {
               >
                 <img [src]="persona().icon" class="account-avatar" alt="" />
                 <span class="account-name">{{ user()?.fullName || ((session.role() ?? 'AGENT') | smpEnum:'role') }}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="13" height="13" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>
+                <smp-icon name="chevron-down" size="xs" class="account-chevron" />
               </button>
               <div class="topbar-popover popover-account" *ngIf="openMenu() === 'account'" role="menu">
                 <div class="account-card-head">
-                  <strong>{{ user()?.fullName || ((session.role() ?? 'AGENT') | smpEnum:'role') }}</strong>
-                  <span>{{ (session.role() ?? 'AGENT') | smpEnum:'role' }}</span>
+                  <img [src]="persona().icon" class="account-head-avatar" alt="" />
+                  <div class="account-head-copy">
+                    <strong>{{ user()?.fullName || ((session.role() ?? 'AGENT') | smpEnum:'role') }}</strong>
+                    <span>{{ (session.role() ?? 'AGENT') | smpEnum:'role' }}</span>
+                  </div>
                 </div>
                 <div class="popover-prefs-mobile">
                   <app-language-switcher />
-                  <button smpButton variant="secondary" size="sm" type="button" (click)="theme.toggle()">
-                    {{ 'shell.toggle_theme' | translate }}
+                  <button smpButton variant="secondary" size="sm" type="button" class="popover-theme-btn" (click)="theme.toggle()">
+                    <smp-icon [name]="theme.effectiveTheme() === 'dark' ? 'sun' : 'moon'" size="xs" />
+                    <span>{{ 'shell.toggle_theme' | translate }}</span>
                   </button>
                 </div>
                 <a class="popover-item" role="menuitem" [routerLink]="['/app/pos-management/daily-session']" (click)="closeMenus()">
-                  <span>{{ 'shell.session_open_cta' | translate }}</span>
+                  <span class="popover-item-main">
+                    <smp-icon name="clock" size="xs" />
+                    <span>{{ 'shell.session_open_cta' | translate }}</span>
+                  </span>
                 </a>
                 <a class="popover-item" role="menuitem" *ngIf="session.role() === 'ADMIN'" [routerLink]="['/app/settings/company']" (click)="closeMenus()">
-                  <span>{{ 'shell.profile_settings' | translate }}</span>
+                  <span class="popover-item-main">
+                    <smp-icon name="settings" size="xs" />
+                    <span>{{ 'shell.profile_settings' | translate }}</span>
+                  </span>
                 </a>
+                <hr class="popover-divider" />
                 <button class="popover-item popover-danger" role="menuitem" type="button" (click)="closeMenus(); logout()">
-                  <span>{{ 'shell.logout' | translate }}</span>
+                  <span class="popover-item-main">
+                    <smp-icon name="log-out" size="xs" [rtlFlip]="true" />
+                    <span>{{ 'shell.logout' | translate }}</span>
+                  </span>
                 </button>
               </div>
             </div>
@@ -472,67 +519,83 @@ export interface ShellNotificationItem {
         grid-template-columns: var(--smp-density-sidebar-collapsed-width) minmax(0, 1fr);
       }
 
-      /* ── Zone 1: Slim Enterprise Sidebar ─────────────────────────────────── */
+      /* ── Zone 1: Unified Enterprise Sidebar ──────────────────────────────── */
       .sidebar {
         height: 100dvh;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding: 10px 8px;
+        padding: 0 0 10px;
         border-inline-end: 1px solid var(--smp-border);
         background: var(--smp-surface);
         overflow: hidden;
         min-height: 0;
-        z-index: 200;
+        z-index: 360;
+        box-sizing: border-box;
       }
-      .collapsed .sidebar { padding: 10px 6px; }
 
       .brand {
+        height: var(--smp-density-topbar-height);
+        flex: 0 0 var(--smp-density-topbar-height);
         display: grid;
-        grid-template-columns: 32px minmax(0, 1fr);
+        grid-template-columns: 30px minmax(0, 1fr);
         gap: 10px;
         align-items: center;
-        min-height: 40px;
-        padding: 2px 4px 10px;
-        border-bottom: 1px solid var(--smp-border-soft);
+        padding-inline: 12px;
+        border-bottom: 1px solid var(--smp-border);
         cursor: pointer;
+        box-sizing: border-box;
+        transition: background var(--smp-transition-fast);
       }
+      .brand:hover { background: var(--smp-surface-soft); }
       .collapsed .brand {
         grid-template-columns: 1fr;
         justify-items: center;
-        gap: 6px;
-        padding: 2px 0 8px;
+        padding-inline: 0;
       }
-      .brand-mark { width: 32px; height: 32px; border-radius: 8px; object-fit: cover; background: var(--smp-surface-soft); }
+      .brand-mark { width: 30px; height: 30px; border-radius: var(--smp-radius-sm); object-fit: cover; background: var(--smp-surface-soft); border: 1px solid var(--smp-border-soft); }
       .brand-copy { min-width: 0; display: grid; }
-      .brand-copy strong { color: var(--smp-text); font-size: .92rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
-      .brand-copy span { color: var(--smp-muted); font-size: .68rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-copy strong { color: var(--smp-text); font-size: .9rem; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-copy span { color: var(--smp-muted); font-size: .67rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .collapsed .brand-copy,
       .collapsed .nav-copy,
-      .collapsed .logout span,
       .collapsed .role-copy { display: none; }
 
-      .nav { display: grid; gap: 2px; overflow-y: auto; align-content: start; padding: 2px 1px; min-height: 0; flex: 1; }
-      .nav::-webkit-scrollbar { width: 5px; }
+      .nav {
+        display: grid;
+        gap: 2px;
+        overflow-y: auto;
+        overflow-x: hidden;
+        align-content: start;
+        padding: 10px 8px 6px;
+        min-height: 0;
+        flex: 1;
+      }
+      .collapsed .nav { padding: 10px 6px 6px; }
+      .nav::-webkit-scrollbar { width: 4px; }
       .nav::-webkit-scrollbar-thumb { background: var(--smp-border-strong); border-radius: 999px; }
 
       .nav a {
         position: relative;
         display: grid;
-        grid-template-columns: 30px minmax(0, 1fr);
+        grid-template-columns: 28px minmax(0, 1fr);
         gap: 8px;
         align-items: center;
-        min-height: 36px;
-        padding: 4px 7px;
+        height: 36px;
+        padding-inline: 8px;
         border-radius: var(--smp-radius-sm);
         color: var(--smp-text-secondary);
         text-decoration: none;
         border: 1px solid transparent;
-        font-size: .84rem;
+        font-size: .82rem;
         font-weight: 600;
+        box-sizing: border-box;
         transition: background var(--smp-transition-fast), color var(--smp-transition-fast), border-color var(--smp-transition-fast);
       }
-      .collapsed .nav a { grid-template-columns: 30px; justify-content: center; padding: 4px 0; }
+      .collapsed .nav a {
+        grid-template-columns: 28px;
+        justify-content: center;
+        padding-inline: 0;
+      }
       .nav a::before {
         content: '';
         position: absolute;
@@ -542,6 +605,7 @@ export interface ShellNotificationItem {
         width: 3px;
         border-radius: 999px;
         background: transparent;
+        transition: background var(--smp-transition-fast);
       }
       .nav b {
         display: inline-flex;
@@ -552,27 +616,30 @@ export interface ShellNotificationItem {
         border-radius: 7px;
         background: transparent;
         color: var(--smp-muted);
+        transition: color var(--smp-transition-fast);
       }
       .nav-copy { display: flex; flex-direction: column; min-width: 0; }
-      .nav-copy strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+      .nav-copy strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; line-height: 1.25; }
       .nav a:hover { background: var(--smp-surface-soft); color: var(--smp-text); }
       .nav a.active {
         background: var(--smp-role-soft, var(--smp-primary-soft));
         color: var(--smp-role-accent, var(--smp-primary));
-        border-color: color-mix(in srgb, var(--smp-role-accent, var(--smp-primary)) 18%, transparent);
+        border-color: color-mix(in srgb, var(--smp-role-accent, var(--smp-primary)) 20%, transparent);
       }
       .nav a.active strong { font-weight: 700; }
       .nav a.active::before { background: var(--smp-role-accent, var(--smp-primary)); }
       .nav a.active b,
       .nav a:hover b { color: var(--smp-role-accent, var(--smp-primary)); }
-      .nav a:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: 1px; }
+      .nav a:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: -1px; }
 
-      .nav-divider { margin: 6px 4px; border: none; border-top: 1px solid var(--smp-border-soft); }
+      .nav-divider { margin: 7px 4px; border: none; border-top: 1px solid var(--smp-border-soft); }
       .nav-group-label {
-        padding: 12px 9px 4px;
-        font-size: .68rem;
+        padding: 13px 10px 4px;
+        font-size: .64rem;
         font-weight: 700;
         line-height: 1.25;
+        letter-spacing: .06em;
+        text-transform: uppercase;
         color: var(--smp-muted);
         white-space: nowrap;
         overflow: hidden;
@@ -585,9 +652,9 @@ export interface ShellNotificationItem {
         background: var(--smp-surface-soft);
         border-color: var(--smp-border);
         color: var(--smp-text);
-        font-size: .8rem;
+        font-size: .79rem;
       }
-      .nav a.nav-back-home:hover { background: var(--smp-surface-raised); border-color: var(--smp-border-strong); }
+      .nav a.nav-back-home:hover { background: var(--smp-surface-hover); border-color: var(--smp-border-strong); }
 
       .ws-context-card {
         display: grid;
@@ -595,25 +662,50 @@ export interface ShellNotificationItem {
         gap: 8px;
         align-items: center;
         padding: 8px 9px;
-        margin-top: 4px;
+        margin-top: 6px;
         border-radius: var(--smp-radius-sm);
-        border: 1px solid color-mix(in srgb, var(--smp-primary) 22%, var(--smp-border));
-        background: color-mix(in srgb, var(--smp-primary) 7%, var(--smp-surface));
+        border: 1px solid color-mix(in srgb, var(--smp-primary) 24%, var(--smp-border));
+        background: color-mix(in srgb, var(--smp-primary) 8%, var(--smp-surface));
       }
-      .ws-context-card b { color: var(--smp-primary); }
-      .ws-context-card[data-tone="success"] { border-color: color-mix(in srgb, #10b981 26%, var(--smp-border)); background: color-mix(in srgb, #10b981 8%, var(--smp-surface)); }
-      .ws-context-card[data-tone="success"] b { color: #059669; }
-      .ws-context-card[data-tone="warning"] { border-color: color-mix(in srgb, #f59e0b 26%, var(--smp-border)); background: color-mix(in srgb, #f59e0b 8%, var(--smp-surface)); }
-      .ws-context-card[data-tone="warning"] b { color: #d97706; }
-      .ws-context-card[data-tone="violet"] { border-color: color-mix(in srgb, #8b5cf6 26%, var(--smp-border)); background: color-mix(in srgb, #8b5cf6 8%, var(--smp-surface)); }
-      .ws-context-card[data-tone="violet"] b { color: #7c3aed; }
-      .ws-context-card[data-tone="slate"] { border-color: color-mix(in srgb, #64748b 26%, var(--smp-border)); background: color-mix(in srgb, #64748b 8%, var(--smp-surface)); }
-      .ws-context-card[data-tone="slate"] b { color: #475569; }
+      .ws-context-card b {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 28px;
+        height: 28px;
+        border-radius: 7px;
+        color: var(--smp-primary);
+      }
+      .ws-context-card[data-tone="success"] {
+        border-color: var(--smp-success-border);
+        background: var(--smp-success-soft);
+      }
+      .ws-context-card[data-tone="success"] b { color: var(--smp-success-text); }
+      .ws-context-card[data-tone="warning"] {
+        border-color: var(--smp-warning-border);
+        background: var(--smp-warning-soft);
+      }
+      .ws-context-card[data-tone="warning"] b { color: var(--smp-warning-text); }
+      .ws-context-card[data-tone="violet"] {
+        border-color: color-mix(in srgb, var(--smp-violet) 30%, var(--smp-border));
+        background: var(--smp-violet-soft);
+      }
+      .ws-context-card[data-tone="violet"] b { color: color-mix(in srgb, var(--smp-violet) 72%, var(--smp-text)); }
+      .ws-context-card[data-tone="slate"] {
+        border-color: var(--smp-border-strong);
+        background: var(--smp-surface-soft);
+      }
+      .ws-context-card[data-tone="slate"] b { color: var(--smp-secondary); }
       .ws-context-copy { min-width: 0; display: grid; gap: 1px; }
-      .ws-context-label { color: var(--smp-muted); font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
-      .ws-context-copy strong { color: var(--smp-text); font-size: .84rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .ws-context-label { color: var(--smp-muted); font-size: .62rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+      .ws-context-copy strong { color: var(--smp-text); font-size: .82rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-      .sidebar-footer { margin-top: auto; display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--smp-border-soft); }
+      .sidebar-footer {
+        margin-top: auto;
+        padding: 8px 8px 0;
+        border-top: 1px solid var(--smp-border-soft);
+      }
+      .collapsed .sidebar-footer { padding: 8px 6px 0; }
       .role-card {
         display: grid;
         grid-template-columns: 28px minmax(0, 1fr);
@@ -624,61 +716,77 @@ export interface ShellNotificationItem {
         border: 1px solid var(--smp-border);
         background: var(--smp-surface-soft);
       }
-      .collapsed .role-card { grid-template-columns: 1fr; justify-items: center; padding: 6px; }
-      .role-icon { width: 26px; height: 26px; border-radius: 7px; object-fit: contain; }
-      .role-copy { min-width: 0; display: grid; }
-      .role-copy strong { color: var(--smp-text); font-size: .78rem; font-weight: 700; line-height: 1.2; }
-      .role-copy span { color: var(--smp-muted); font-size: .7rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .logout {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: 7px;
-        height: 34px;
-        border: 1px solid var(--smp-border);
-        border-radius: var(--smp-radius-sm);
-        padding: 0 10px;
-        background: var(--smp-surface);
-        color: var(--smp-text-secondary);
-        font-size: .8rem;
-        font-weight: 600;
-        cursor: pointer;
-        transition: all var(--smp-transition-fast);
+      .collapsed .role-card {
+        grid-template-columns: 1fr;
+        justify-items: center;
+        padding: 6px;
+        border-color: transparent;
+        background: transparent;
       }
-      .logout:hover { background: var(--smp-danger-soft); color: var(--smp-danger); border-color: var(--smp-danger-border); }
-      .logout:focus-visible { outline: 2px solid var(--smp-danger); outline-offset: 2px; }
-      .collapsed .logout { padding: 0; }
+      .collapsed .role-card:hover {
+        background: var(--smp-surface-soft);
+        border-color: var(--smp-border);
+      }
+      .role-icon { width: 26px; height: 26px; border-radius: 7px; object-fit: contain; }
+      .role-copy { min-width: 0; display: grid; gap: 1px; }
+      .role-copy strong { color: var(--smp-text); font-size: .76rem; font-weight: 700; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .role-copy span { color: var(--smp-muted); font-size: .69rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+      /* Fixed floating tooltip for collapsed sidebar — immune to nav overflow clipping */
+      .sidebar-tooltip {
+        position: fixed;
+        transform: translateY(-50%);
+        z-index: 500;
+        padding: 5px 10px;
+        border-radius: 7px;
+        border: 1px solid var(--smp-border-strong);
+        background: var(--smp-text);
+        color: var(--smp-surface);
+        font-size: .74rem;
+        font-weight: 600;
+        line-height: 1.25;
+        white-space: nowrap;
+        pointer-events: none;
+        box-shadow: var(--smp-shadow-md);
+      }
 
       /* ── Zone 2: Synchronized Sticky Topbar ─────────────────────────────── */
       .main { min-width: 0; height: 100dvh; overflow-y: auto; overflow-x: hidden; position: relative; display: flex; flex-direction: column; }
       .topbar {
+        height: var(--smp-density-topbar-height);
         min-height: var(--smp-density-topbar-height);
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
-        padding: 0 16px;
+        gap: 10px;
+        padding-inline: 14px;
         background: var(--smp-surface);
         border-bottom: 1px solid var(--smp-border);
         position: sticky;
         top: 0;
-        z-index: 120;
+        z-index: 340;
         flex: 0 0 auto;
         width: 100%;
         box-sizing: border-box;
       }
-      .topbar-start { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 0 1 auto; }
+      .topbar-start { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 0 1 auto; }
+      .header-icon-btn {
+        width: 32px;
+        height: 32px;
+        border-radius: var(--smp-radius-sm);
+        flex: 0 0 auto;
+      }
       .sidebar-toggle-btn { flex: 0 0 auto; }
       .mobile-menu { display: none; flex: 0 0 auto; }
 
       .breadcrumb-block { min-width: 0; display: grid; gap: 0; }
-      .breadcrumb { display: flex; align-items: center; gap: 5px; font-size: .69rem; color: var(--smp-muted); line-height: 1.2; }
+      .breadcrumb { display: flex; align-items: center; gap: 4px; font-size: .67rem; color: var(--smp-muted); line-height: 1.2; }
       .breadcrumb a { color: var(--smp-muted); text-decoration: none; font-weight: 600; white-space: nowrap; }
       .breadcrumb a:hover { color: var(--smp-primary); }
       .crumb-sep { opacity: .55; }
       .page-heading {
         margin: 0;
-        font-size: .96rem;
+        font-size: .92rem;
         font-weight: 700;
         line-height: 1.22;
         letter-spacing: -0.02em;
@@ -689,23 +797,24 @@ export interface ShellNotificationItem {
       }
 
       .cmd-trigger {
-        flex: 0 1 280px;
-        min-width: 130px;
+        flex: 0 1 250px;
+        min-width: 140px;
         height: 32px;
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 0 10px;
+        padding-inline: 10px;
         border: 1px solid var(--smp-border);
         border-radius: var(--smp-radius-sm);
         background: var(--smp-surface-soft);
         color: var(--smp-muted);
         font: inherit;
-        font-size: .78rem;
+        font-size: .77rem;
         cursor: pointer;
+        box-sizing: border-box;
         transition: border-color var(--smp-transition-fast), background var(--smp-transition-fast), color var(--smp-transition-fast);
       }
-      .cmd-trigger:hover { border-color: var(--smp-border-strong); background: var(--smp-surface); color: var(--smp-text); }
+      .cmd-trigger:hover { border-color: var(--smp-border-strong); background: var(--smp-surface-hover); color: var(--smp-text); }
       .cmd-trigger:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: 2px; }
       .cmd-trigger-label { flex: 1; text-align: start; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .cmd-kbd {
@@ -715,13 +824,28 @@ export interface ShellNotificationItem {
         background: var(--smp-surface);
         color: var(--smp-muted);
         font-family: inherit;
-        font-size: .64rem;
+        font-size: .62rem;
         font-weight: 700;
+        line-height: 1.1;
         white-space: nowrap;
       }
 
-      .topbar-end { display: flex; align-items: center; gap: 7px; flex: 0 0 auto; min-width: 0; }
+      .topbar-end { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; min-width: 0; }
+      .topbar-sep {
+        width: 1px;
+        height: 18px;
+        background: var(--smp-border);
+        margin-inline: 2px;
+        flex: 0 0 auto;
+      }
       .quick-actions-desktop { display: flex; align-items: center; gap: 6px; }
+      .topbar-quick-btn {
+        height: 32px;
+        padding-inline: 10px;
+        gap: 5px;
+        font-size: .76rem;
+        white-space: nowrap;
+      }
       .actions-overflow-anchor { display: none; }
       .header-prefs-desktop { display: flex; align-items: center; gap: 6px; }
 
@@ -729,27 +853,29 @@ export interface ShellNotificationItem {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        height: 30px;
-        padding: 0 9px;
+        height: 32px;
+        padding-inline: 9px;
         border: 1px solid var(--smp-border);
         border-radius: var(--smp-radius-sm);
         background: var(--smp-surface-soft);
         color: var(--smp-text-secondary);
-        font-size: .74rem;
+        font-size: .73rem;
         font-weight: 600;
         text-decoration: none;
         white-space: nowrap;
+        box-sizing: border-box;
+        transition: border-color var(--smp-transition-fast), color var(--smp-transition-fast);
       }
       .session-pill:hover { border-color: var(--smp-border-strong); color: var(--smp-text); }
       .session-pill.is-open {
-        background: color-mix(in srgb, var(--smp-success) 10%, var(--smp-surface));
-        border-color: color-mix(in srgb, var(--smp-success) 32%, var(--smp-border));
-        color: var(--smp-success-deep, #065f46);
+        background: var(--smp-success-soft);
+        border-color: var(--smp-success-border);
+        color: var(--smp-success-text);
       }
       .session-pill.is-required {
-        background: color-mix(in srgb, var(--smp-warning) 12%, var(--smp-surface));
-        border-color: color-mix(in srgb, var(--smp-warning) 40%, var(--smp-border));
-        color: var(--smp-warning-deep, #92400e);
+        background: var(--smp-warning-soft);
+        border-color: var(--smp-warning-border);
+        color: var(--smp-warning-text);
       }
       .session-dot { width: 7px; height: 7px; border-radius: 999px; background: var(--smp-muted); flex-shrink: 0; }
       .session-pill.is-open .session-dot { background: var(--smp-success); }
@@ -759,19 +885,21 @@ export interface ShellNotificationItem {
         display: inline-flex;
         align-items: center;
         gap: 5px;
-        height: 30px;
-        padding: 0 8px;
+        height: 32px;
+        padding-inline: 8px;
         border: 1px solid var(--smp-border);
         border-radius: var(--smp-radius-sm);
         font-size: .72rem;
         color: var(--smp-text-secondary);
         background: var(--smp-surface-soft);
         white-space: nowrap;
+        box-sizing: border-box;
       }
-      .location-pill b { color: var(--smp-primary); font-weight: 800; }
+      .loc-icon { color: var(--smp-muted); }
+      .location-pill b { color: var(--smp-primary); font-weight: 700; }
       .location-pill.unavailable { border-style: dashed; opacity: .75; }
 
-      .menu-anchor { position: relative; }
+      .menu-anchor { position: relative; display: inline-flex; align-items: center; }
       .notif-btn { position: relative; }
       .notif-count {
         position: absolute;
@@ -783,11 +911,12 @@ export interface ShellNotificationItem {
         border-radius: 999px;
         background: var(--smp-danger);
         color: #fff;
-        font-size: .64rem;
+        font-size: .62rem;
         font-weight: 800;
         display: grid;
         place-items: center;
         line-height: 1;
+        border: 1.5px solid var(--smp-surface);
       }
 
       .account-trigger {
@@ -795,7 +924,7 @@ export interface ShellNotificationItem {
         align-items: center;
         gap: 7px;
         height: 32px;
-        padding: 0 8px 0 4px;
+        padding-inline: 4px 8px;
         border: 1px solid var(--smp-border);
         border-radius: var(--smp-radius-sm);
         background: var(--smp-surface);
@@ -805,29 +934,31 @@ export interface ShellNotificationItem {
         font-weight: 600;
         cursor: pointer;
         white-space: nowrap;
+        box-sizing: border-box;
         transition: background var(--smp-transition-fast), border-color var(--smp-transition-fast);
       }
       .account-trigger:hover { background: var(--smp-surface-soft); border-color: var(--smp-border-strong); }
       .account-trigger:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: 2px; }
       .account-avatar { width: 22px; height: 22px; border-radius: 6px; object-fit: contain; }
-      .account-name { max-width: 118px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .account-name { max-width: 112px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .account-chevron { color: var(--smp-muted); }
 
       .topbar-popover {
         position: absolute;
         inset-block-start: calc(100% + 6px);
         inset-inline-end: 0;
-        min-width: 196px;
+        min-width: 204px;
         padding: 6px;
         border: 1px solid var(--smp-border-strong);
-        border-radius: 10px;
+        border-radius: var(--smp-radius-md);
         background: var(--smp-surface);
         box-shadow: var(--smp-shadow-xl);
         display: grid;
         gap: 2px;
-        z-index: 260;
+        z-index: 400;
       }
-      .popover-wide { width: min(320px, 86vw); padding: 0; overflow: hidden; }
-      .popover-account { min-width: 220px; }
+      .popover-wide { width: min(328px, 88vw); padding: 0; overflow: hidden; }
+      .popover-account { min-width: 232px; }
       .popover-head { padding: 10px 12px; border-bottom: 1px solid var(--smp-border-soft); font-size: .8rem; color: var(--smp-text); }
       .popover-body { padding: 14px 12px; }
       .popover-muted { margin: 0; color: var(--smp-muted); font-size: .78rem; }
@@ -845,22 +976,28 @@ export interface ShellNotificationItem {
       .notif-item:hover { background: var(--smp-surface-soft); }
       .notif-item span { color: var(--smp-muted); font-size: .73rem; }
       .account-card-head {
-        display: grid;
-        gap: 1px;
-        padding: 8px 10px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 8px 9px;
         margin-bottom: 4px;
         border-bottom: 1px solid var(--smp-border-soft);
       }
-      .account-card-head strong { font-size: .82rem; color: var(--smp-text); }
-      .account-card-head span { font-size: .72rem; color: var(--smp-muted); }
+      .account-head-avatar { width: 30px; height: 30px; border-radius: 7px; object-fit: contain; background: var(--smp-surface-soft); border: 1px solid var(--smp-border); flex-shrink: 0; }
+      .account-head-copy { min-width: 0; display: grid; gap: 1px; }
+      .account-head-copy strong { font-size: .81rem; color: var(--smp-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .account-head-copy span { font-size: .7rem; color: var(--smp-muted); }
       .popover-prefs-mobile { display: none; gap: 6px; align-items: center; justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid var(--smp-border-soft); margin-bottom: 4px; }
+      .popover-theme-btn { gap: 5px; height: 32px; }
+      .popover-divider { margin: 4px 2px; border: none; border-top: 1px solid var(--smp-border-soft); }
       .popover-item {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 8px;
         width: 100%;
-        padding: 7px 10px;
+        height: 34px;
+        padding-inline: 10px;
         border: 0;
         border-radius: 6px;
         background: transparent;
@@ -871,61 +1008,127 @@ export interface ShellNotificationItem {
         font-weight: 600;
         text-align: start;
         cursor: pointer;
+        box-sizing: border-box;
+        transition: background var(--smp-transition-fast), color var(--smp-transition-fast);
+      }
+      .popover-item-main {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
       }
       .popover-item:hover { background: var(--smp-surface-soft); }
+      .popover-item:focus-visible { outline: 2px solid var(--smp-primary); outline-offset: -1px; }
       .popover-danger { color: var(--smp-danger); }
       .popover-danger:hover { background: var(--smp-danger-soft); }
       .tabular { font-variant-numeric: tabular-nums; }
 
+      .mobile-brand-mark-link { display: none; align-items: center; flex: 0 0 auto; }
+      .mobile-brand-mark { width: 26px; height: 26px; border-radius: 7px; object-fit: cover; border: 1px solid var(--smp-border-soft); background: var(--smp-surface-soft); }
+      .mobile-brand-title { display: none; font-size: .88rem; font-weight: 800; color: var(--smp-text); letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .actions-plus-icon { display: none; }
+      .popover-actions { min-width: 224px; }
+      .popover-location-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 10px;
+        margin-bottom: 4px;
+        border-radius: 6px;
+        background: var(--smp-surface-soft);
+        border: 1px solid var(--smp-border-soft);
+        color: var(--smp-text-secondary);
+        font-size: .72rem;
+        white-space: nowrap;
+        overflow: hidden;
+      }
+      .popover-location-row b { color: var(--smp-primary); font-weight: 700; flex-shrink: 0; }
+      .popover-location-row span { overflow: hidden; text-overflow: ellipsis; }
+      .popover-location-row.unavailable { border-style: dashed; opacity: .8; }
+
       /* ── Zone 3: Workspace Canvas ────────────────────────────────────────── */
-      .content { flex: 1; width: 100%; max-width: none; margin: 0; padding: 14px 18px 28px; min-width: 0; box-sizing: border-box; }
+      .content { flex: 1; width: 100%; max-width: none; margin: 0; padding: 16px 20px 28px; min-width: 0; box-sizing: border-box; }
+      .route-wrapper { min-width: 0; max-width: 100%; }
       .mobile-backdrop { display: none; }
 
-      @media (max-width: 1400px) {
-        .loc-label { display: none; }
-        .cmd-trigger { flex: 0 1 210px; min-width: 120px; }
-      }
-      @media (max-width: 1220px) {
-        .header-prefs-desktop { display: none; }
+      /* ── Tier 2: Laptop (1024px – 1599px) ──────────────────────────────────
+         Keep Header airy & focused: Toggle/Title · Search · Session · Actions ▾ · Bell · Profile ▾ */
+      @media (max-width: 1599px) {
+        .topbar { padding-inline: 14px; gap: 10px; }
+        .cmd-trigger { flex: 0 1 224px; min-width: 148px; }
+        .quick-actions-desktop,
+        .location-pill,
+        .header-prefs-desktop,
+        .sep-utils,
+        .sep-account { display: none; }
+        .actions-overflow-anchor { display: inline-flex; }
         .popover-prefs-mobile { display: flex; }
+        .account-name { max-width: 104px; }
+        .content { padding: 14px 16px 28px; }
+      }
+
+      @media (max-width: 1240px) {
+        .cmd-kbd { display: none; }
+        .cmd-trigger { flex: 0 1 176px; min-width: 128px; }
         .account-name { max-width: 84px; }
       }
-      @media (max-width: 1120px) {
-        .quick-actions-desktop { display: none; }
-        .actions-overflow-anchor { display: block; }
+
+      @media (max-width: 1180px) {
         .session-pill-label { display: none; }
-        .session-pill { padding: 0 8px; }
+        .session-pill { padding-inline: 8px; }
+        .sep-actions { display: none; }
       }
-      @media (max-width: 860px) {
-        .shell, .shell.collapsed { grid-template-columns: 1fr; }
+
+      /* ── Tier 3: Tablet & Mobile (< 1024px) ────────────────────────────────
+         Minimal bar + full-height overlay drawer sidebar (always expanded labels) */
+      @media (max-width: 1023px) {
+        .shell, .shell.collapsed { grid-template-columns: minmax(0, 1fr); }
         .sidebar-toggle-btn { display: none; }
         .sidebar {
           position: fixed;
           inset-block: 0;
           inset-inline-start: 0;
-          width: min(268px, 84vw);
+          width: min(276px, 84vw);
           transform: translateX(-105%);
-          transition: transform .2s ease;
+          transition: transform .22s cubic-bezier(0.22, 1, 0.36, 1);
           box-shadow: var(--smp-shadow-xl);
         }
         .shell.mobile-open .sidebar { transform: translateX(0); }
-        .mobile-backdrop { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, .35); z-index: 190; }
+        .mobile-backdrop { display: block; position: fixed; inset: 0; background: rgba(15, 23, 42, .44); z-index: 350; }
         .mobile-menu { display: inline-flex; }
-        .topbar { padding: 0 12px; gap: 8px; }
-        .cmd-trigger { flex: 0 0 auto; min-width: 0; padding: 0 9px; }
-        .cmd-trigger-label, .cmd-kbd, .location-pill, .account-name { display: none; }
-        .account-trigger { padding: 0 6px; }
+        .mobile-brand-mark-link { display: inline-flex; }
+        .topbar { padding-inline: 12px; gap: 8px; }
+        .topbar-start { flex: 1 1 auto; gap: 8px; }
+        .topbar-end { gap: 6px; }
+        .session-pill,
+        .sep-actions,
+        .topbar-sep { display: none; }
+        .cmd-trigger { flex: 0 0 32px; min-width: 32px; padding-inline: 0; justify-content: center; }
+        .cmd-trigger-label, .cmd-kbd { display: none; }
         .content { padding: 12px 12px 24px; }
       }
 
-      /* Logical CSS properties (border-inline-end, inset-inline-start) already mirror automatically in RTL.
-         Only physical transform/SVG-direction overrides belong here — zero double reversal. */
-      :host-context(html[dir="rtl"]) .nav-copy { text-align: end; }
-      :host-context(html[dir="rtl"]) .ws-back-arrow svg,
-      :host-context(html[dir="rtl"]) .logout svg,
-      :host-context(html[dir="rtl"]) .sidebar-toggle-btn svg { transform: scaleX(-1); }
-      :host-context(html[dir="rtl"]) .account-trigger { padding: 0 4px 0 8px; }
-      @media (max-width: 860px) {
+      /* Phone (< 600px): ultra-clean icon bar with SMP Lite identity */
+      @media (max-width: 599px) {
+        .topbar { padding-inline: 10px; gap: 6px; }
+        .topbar-start { gap: 6px; }
+        .breadcrumb,
+        .page-heading,
+        .account-name,
+        .account-chevron,
+        .actions-trigger-label,
+        .actions-chevron-icon { display: none; }
+        .mobile-brand-title { display: block; }
+        .actions-plus-icon { display: inline-flex; }
+        .actions-trigger-btn { width: 32px; padding-inline: 0; justify-content: center; }
+        .account-trigger { width: 32px; padding-inline: 0; justify-content: center; gap: 0; }
+        .topbar-end { gap: 5px; }
+        .content { padding: 10px 10px 22px; }
+      }
+
+      /* Logical CSS properties (border-inline-end, inset-inline-start, padding-inline) mirror automatically in RTL. */
+      :host-context(html[dir="rtl"]) .nav-copy { text-align: start; }
+      @media (max-width: 1023px) {
         :host-context(html[dir="rtl"]) .sidebar { transform: translateX(105%); }
         :host-context(html[dir="rtl"]) .shell.mobile-open .sidebar { transform: translateX(0); }
       }
@@ -950,11 +1153,16 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
   private readonly enterpriseConfig = inject(EnterpriseConfigService);
 
   readonly collapsed = this.shellLayout.sidebarCollapsed;
+  readonly deviceTier = this.shellLayout.deviceTier;
+  readonly effectiveCollapsed = computed(
+    () => this.deviceTier() !== 'tablet' && this.collapsed(),
+  );
   readonly mobileNavOpen = this.shellLayout.mobileNavOpen;
   @ViewChild('contentArea') private readonly contentArea?: ElementRef<HTMLElement>;
   private contentObserver: ResizeObserver | null = null;
   readonly commandPaletteOpen = signal(false);
   readonly openMenu = signal<'actions' | 'notifications' | 'account' | null>(null);
+  readonly tooltip = signal<{ text: string; top: number; offset: number; rtl: boolean } | null>(null);
   readonly notifications = signal<ShellNotificationItem[]>([]);
   readonly notificationsLoading = signal(false);
   readonly unreadNotificationsCount = computed(() =>
@@ -1013,7 +1221,7 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
   });
 
   ngOnInit(): void {
-    this.shellLayout.syncCollapsedFromStorage();
+    this.shellLayout.syncViewport();
     this.locationStore.loadActive();
     this.enterpriseConfig.ensureLoaded();
     this.router.events.pipe(
@@ -1022,6 +1230,7 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
     ).subscribe((event) => {
       this.currentUrl.set(event.urlAfterRedirects);
       this.closeMenus();
+      this.closeMobileNav();
     });
     this.loadBusinessContext();
     this.loadNotifications();
@@ -1081,10 +1290,51 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   toggleSidebar(): void {
+    this.tooltip.set(null);
     this.shellLayout.toggleSidebar();
   }
 
+  showTooltip(event: Event, key: string): void {
+    if (!this.effectiveCollapsed() || !key || typeof window === 'undefined') {
+      return;
+    }
+    this.setTooltipFromTarget(event.currentTarget as HTMLElement | null, this.translate.instant(key));
+  }
+
+  showRoleTooltip(event: Event): void {
+    if (!this.effectiveCollapsed() || typeof window === 'undefined') {
+      return;
+    }
+    const label = this.user()?.fullName || this.translate.instant(this.persona().focusKey) || (this.session.role() ?? 'AGENT');
+    this.setTooltipFromTarget(event.currentTarget as HTMLElement | null, label);
+  }
+
+  private setTooltipFromTarget(target: HTMLElement | null, text: string): void {
+    if (!target || !text) return;
+    const rect = target.getBoundingClientRect();
+    const isRtl = document.documentElement.dir === 'rtl';
+    this.tooltip.set({
+      text,
+      top: Math.round(rect.top + rect.height / 2),
+      offset: Math.round(isRtl ? window.innerWidth - rect.left + 10 : rect.right + 10),
+      rtl: isRtl,
+    });
+  }
+
+  hideTooltip(): void {
+    if (this.tooltip() !== null) {
+      this.tooltip.set(null);
+    }
+  }
+
+  @HostListener('window:resize')
+  handleWindowResize(): void {
+    this.hideTooltip();
+    this.shellLayout.syncViewport(window.innerWidth);
+  }
+
   toggleMobileNav(): void {
+    this.tooltip.set(null);
     this.shellLayout.setMobileNavOpen(!this.mobileNavOpen());
   }
 
@@ -1093,6 +1343,7 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
   }
 
   toggleMenu(menu: 'actions' | 'notifications' | 'account'): void {
+    this.hideTooltip();
     const next = this.openMenu() === menu ? null : menu;
     this.openMenu.set(next);
     if (next === 'notifications') {
@@ -1102,6 +1353,7 @@ export class DesktopShellComponent implements OnInit, AfterViewInit, OnDestroy {
 
   closeMenus(): void {
     this.openMenu.set(null);
+    this.hideTooltip();
   }
 
   @HostListener('document:click')

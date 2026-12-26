@@ -1,82 +1,51 @@
-'use strict';
-
 const express = require('express');
-const path = require('path');
 const fs = require('fs');
-const crypto = require('crypto');
-const { execSync } = require('child_process');
+const path = require('path');
 
 const PORT = Number(process.env.PORT || 3000);
-const HOST = '0.0.0.0';
+const HOST = process.env.HOST || '0.0.0.0';
 const DIST_DIR = path.join(__dirname, 'MyStocky', 'dist', 'my-stocky', 'browser');
-const INDEX_HTML = path.join(DIST_DIR, 'index.html');
-const IS_PREVIEW = process.env.SMP_PREVIEW_MODE
-  ? process.env.SMP_PREVIEW_MODE === 'true'
-  : process.env.NODE_ENV !== 'production';
-const TOKEN_SECRET = process.env.SMP_TOKEN_SECRET || crypto.randomBytes(32).toString('hex');
-
-function hashPassword(plain) {
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(String(plain), salt, 64).toString('hex');
-  return `${salt}:${hash}`;
-}
-
-function verifyPassword(plain, stored) {
-  if (!stored || !stored.includes(':')) return false;
-  const [salt, keyHex] = stored.split(':');
-  const derived = crypto.scryptSync(String(plain), salt, 64);
-  const storedBuf = Buffer.from(keyHex, 'hex');
-  if (derived.length !== storedBuf.length) return false;
-  return crypto.timingSafeEqual(derived, storedBuf);
-}
-
-// Per-IP failed login throttling (in-memory)
-const loginAttempts = new Map();
-const MAX_ATTEMPTS = 8;
-const WINDOW_MS = 60 * 1000;
-
-function checkRateLimit(key) {
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || now > entry.resetAt) {
-    return { allowed: true };
-  }
-  if (entry.count >= MAX_ATTEMPTS) {
-    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
-  }
-  return { allowed: true };
-}
-
-function recordFailedAttempt(key) {
-  const now = Date.now();
-  const entry = loginAttempts.get(key);
-  if (!entry || now > entry.resetAt) {
-    loginAttempts.set(key, { count: 1, resetAt: now + WINDOW_MS });
-  } else {
-    entry.count += 1;
-  }
-}
-
-function clearFailedAttempts(key) {
-  loginAttempts.delete(key);
-}
-
-// Ensure frontend build exists before serving
-if (!fs.existsSync(INDEX_HTML)) {
-  console.log('[server] Frontend build not found. Running npm run build...');
-  execSync('npm run build', { stdio: 'inherit', cwd: __dirname });
-}
 
 const app = express();
-app.disable('x-powered-by');
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '10mb' }));
+app.use(express.urlencoded({ extended: true }));
 
-// ---------------------------------------------------------------------------
-// In-memory mock store (Java/Spring Boot backend is not runnable in Node.js)
-// ---------------------------------------------------------------------------
-const startedAt = Date.now();
+// ─── Helpers ────────────────────────────────────────────────────────────────
 const nowIso = () => new Date().toISOString();
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const uid = (prefix) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
+function paginate(items, query = {}) {
+  const page = Math.max(0, Number(query.page ?? 0) || 0);
+  const pageSize = Math.max(1, Math.min(200, Number(query.pageSize ?? query.size ?? 20) || 20));
+  const totalElements = items.length;
+  const totalPages = Math.max(1, Math.ceil(totalElements / pageSize));
+  const content = items.slice(page * pageSize, page * pageSize + pageSize);
+  return {
+    content,
+    page,
+    number: page,
+    pageSize,
+    size: pageSize,
+    totalElements,
+    totalPages,
+    hasNext: page + 1 < totalPages,
+    hasPrevious: page > 0,
+    first: page === 0,
+    last: page + 1 >= totalPages,
+    empty: content.length === 0,
+  };
+}
+
+function filterByQuery(items, q, fields) {
+  const term = String(q || '').trim().toLowerCase();
+  if (!term) return items;
+  return items.filter((item) =>
+    fields.some((f) => String(item[f] ?? '').toLowerCase().includes(term)),
+  );
+}
+
+// ─── In-memory preview state ────────────────────────────────────────────────
 const state = {
   setup: {
     state: 'READY',
@@ -84,429 +53,806 @@ const state = {
     adminExists: true,
     companySetupExists: true,
     completed: true,
-    step: 'DONE',
+    step: 'COMPLETED',
     country: 'TN',
     fiscalCountry: 'TN',
     currency: 'TND',
-    defaultTaxRate: 0.19,
-    companyName: 'SMP Lite Demo',
-    previewMode: IS_PREVIEW,
+    defaultTaxRate: 19,
+    companyName: 'SMP Demo Store',
+    previewMode: true,
   },
   company: {
-    companyName: 'SMP Lite Demo',
+    companyName: 'SMP Demo Store',
     storeName: 'Magasin Principal',
-    address: 'Avenue Habib Bourguiba, Tunis',
-    phone: '+216 71 000 000',
-    email: 'contact@smplite.local',
+    address: '12 Avenue Habib Bourguiba, Tunis',
+    phone: '+216 71 000 100',
+    email: 'contact@smp-demo.local',
     vatRate: 19,
     currency: 'TND',
     currencyDecimals: 3,
     country: 'TN',
     language: 'fr',
   },
-  users: IS_PREVIEW
-    ? [
-        {
-          id: 'user-admin',
-          username: 'admin',
-          passwordHash: hashPassword('admin'),
-          fullName: 'Administrateur Demo',
-          role: 'ADMIN',
-          email: 'admin@smplite.local',
-          preferredLanguage: 'fr',
-          gender: 'MALE',
-          active: true,
-          createdAt: nowIso(),
-        },
-        {
-          id: 'user-agent',
-          username: 'agent',
-          passwordHash: hashPassword('agent'),
-          fullName: 'Agent Vente',
-          role: 'AGENT',
-          email: 'agent@smplite.local',
-          preferredLanguage: 'fr',
-          gender: 'MALE',
-          active: true,
-          createdAt: nowIso(),
-        },
-      ]
-    : [],
+  users: [
+    {
+      id: 'usr-admin',
+      username: 'admin',
+      fullName: 'Administrateur Demo',
+      email: 'admin@smp-demo.local',
+      role: 'ADMIN',
+      preferredLanguage: 'fr',
+      gender: 'MALE',
+      active: true,
+      enabled: true,
+      createdAt: '2026-01-10T08:00:00Z',
+    },
+    {
+      id: 'usr-agent',
+      username: 'agent',
+      fullName: 'Agent Caisse Demo',
+      email: 'agent@smp-demo.local',
+      role: 'AGENT',
+      preferredLanguage: 'fr',
+      gender: 'FEMALE',
+      active: true,
+      enabled: true,
+      createdAt: '2026-01-12T08:00:00Z',
+    },
+  ],
   locations: [
-    { code: 'MAGASIN', label: 'Magasin Principal', type: 'MAGASIN', kind: 'SALE', active: true, parentCode: null, path: 'MAGASIN' },
-    { code: 'ENTREPOT', label: 'Entrepôt Central', type: 'ENTREPOT', kind: 'STORAGE', active: true, parentCode: null, path: 'ENTREPOT' },
-    { code: 'RAYON_A', label: 'Rayon A', type: 'RAYON', kind: 'STORAGE', active: true, parentCode: 'MAGASIN', path: 'MAGASIN/RAYON_A' },
+    {
+      id: 'loc-store',
+      code: 'MAG-01',
+      label: 'Magasin Principal',
+      description: 'Point de vente principal',
+      type: 'STORE',
+      kind: 'ROOT',
+      active: true,
+      configured: true,
+      displayOrder: 1,
+      parentCode: null,
+      productCount: 6,
+      movementCount: 18,
+      totalQuantity: 420,
+      childrenCount: 2,
+    },
+    {
+      id: 'loc-ray-a',
+      code: 'RAY-A',
+      label: 'Rayon Épicerie',
+      description: 'Produits alimentaires',
+      type: 'STORE',
+      kind: 'DEPARTMENT',
+      active: true,
+      configured: true,
+      displayOrder: 2,
+      parentCode: 'MAG-01',
+      productCount: 4,
+      movementCount: 11,
+      totalQuantity: 280,
+      childrenCount: 0,
+    },
+    {
+      id: 'loc-res',
+      code: 'RES-01',
+      label: 'Réserve Centrale',
+      description: 'Stock arrière-boutique',
+      type: 'RESERVE',
+      kind: 'STORAGE_AREA',
+      active: true,
+      configured: true,
+      displayOrder: 3,
+      parentCode: 'MAG-01',
+      productCount: 4,
+      movementCount: 7,
+      totalQuantity: 140,
+      childrenCount: 0,
+    },
   ],
   categories: [
     {
       id: 'cat-1',
-      nom: 'Outillage',
-      description: 'Outils manuels et électroportatifs',
-      icon: 'construct',
-      couleur: '#1d4ed8',
-      parentId: null,
-      actif: true,
-      nombreEnfants: 0,
-      nombreProduits: 2,
-      nombreProduitsTotal: 2,
-      valeurStockTotal: 4200,
-      valeurCommercialeTotal: 5900,
-      dateCreation: nowIso(),
-      dateModification: nowIso(),
+      name: 'Boissons',
+      nom: 'Boissons',
+      description: 'Eaux, jus et boissons chaudes',
+      icon: 'cafe-outline',
+      color: '#1d4ed8',
+      active: true,
+      childCount: 0,
+      productsCount: 2,
+      totalProductsCount: 2,
+      stockValue: 1840,
+      commercialValue: 2680,
+      createdAt: '2026-01-15T09:00:00Z',
     },
     {
       id: 'cat-2',
-      nom: 'Électricité',
-      description: 'Câbles, interrupteurs et éclairage',
-      icon: 'flash',
-      couleur: '#059669',
-      parentId: null,
-      actif: true,
-      nombreEnfants: 0,
-      nombreProduits: 1,
-      nombreProduitsTotal: 1,
-      valeurStockTotal: 1800,
-      valeurCommercialeTotal: 2600,
-      dateCreation: nowIso(),
-      dateModification: nowIso(),
+      name: 'Épicerie',
+      nom: 'Épicerie',
+      description: 'Produits de base et conserves',
+      icon: 'basket-outline',
+      color: '#059669',
+      active: true,
+      childCount: 0,
+      productsCount: 2,
+      totalProductsCount: 2,
+      stockValue: 2450,
+      commercialValue: 3420,
+      createdAt: '2026-01-15T09:05:00Z',
+    },
+    {
+      id: 'cat-3',
+      name: 'Hygiène & Entretien',
+      nom: 'Hygiène & Entretien',
+      description: 'Produits ménagers et soin',
+      icon: 'sparkles-outline',
+      color: '#d97706',
+      active: true,
+      childCount: 0,
+      productsCount: 2,
+      totalProductsCount: 2,
+      stockValue: 1520,
+      commercialValue: 2190,
+      createdAt: '2026-01-15T09:10:00Z',
     },
   ],
   products: [
     {
       id: 'prod-1',
-      sku: 'OUT-001',
-      nom: 'Perceuse à percussion 750W',
-      description: 'Perceuse professionnelle multi-surfaces',
-      categorie: 'Outillage',
+      nom: 'Eau Minérale 1.5L',
+      name: 'Eau Minérale 1.5L',
+      sku: 'EAU-150',
+      codeBarres: '619100000101',
       categorieId: 'cat-1',
-      prixVente: 185,
-      stockTotal: 14,
-      valeurStock: 1820,
-      valeurCommerciale: 2590,
-      statut: 'EN_STOCK',
+      categorieNom: 'Boissons',
+      uniteBase: 'PIECE',
+      baseUnit: 'PIECE',
+      quantiteStock: 120,
+      stockTotal: 120,
+      seuilAlerte: 24,
+      prixAchat: 0.72,
+      prixVente: 1.15,
+      prixVenteTtc: 1.15,
+      tauxTva: 19,
+      tvaApplicable: true,
       actif: true,
-      codeBarres: '619000000001',
-      images: [],
-      unitHierarchy: { baseUnit: 'piece', baseUnitLabel: 'Pièce', availableUnits: ['piece'], salesAllowedUnits: ['piece'], defaultSaleUnit: 'piece', rules: [], salePrices: { piece: 185 }, purchasePrices: { piece: 130 } },
-      stock: { piece: { unite: 'piece', quantiteActuelle: 14, statut: 'EN_STOCK', localisation: 'MAGASIN', quantitesParLocalisation: { MAGASIN: 9, ENTREPOT: 5 } } },
-      pricing: { prixAchat: 130, prixAchatHt: 109.24, prixVente: 155.46, prixVenteTaxe: 185, margePercentage: 30, tvaInclusePrixAchat: false, tvaApplicable: true, tauxTva: 19, devise: 'TND', dateLastUpdate: nowIso() },
-      dateCreation: nowIso(),
+      active: true,
+      localisation: 'RAY-A',
+      dateCreation: '2026-01-20T10:00:00Z',
     },
     {
       id: 'prod-2',
-      sku: 'OUT-002',
-      nom: 'Coffret tournevis isolés 8 pcs',
-      description: 'Jeu de tournevis électricien 1000V',
-      categorie: 'Outillage',
+      nom: 'Café Moulu 250g',
+      name: 'Café Moulu 250g',
+      sku: 'CAF-250',
+      codeBarres: '619100000102',
       categorieId: 'cat-1',
-      prixVente: 65,
-      stockTotal: 28,
-      valeurStock: 1120,
-      valeurCommerciale: 1820,
-      statut: 'EN_STOCK',
+      categorieNom: 'Boissons',
+      uniteBase: 'PIECE',
+      baseUnit: 'PIECE',
+      quantiteStock: 48,
+      stockTotal: 48,
+      seuilAlerte: 12,
+      prixAchat: 7.4,
+      prixVente: 10.5,
+      prixVenteTtc: 10.5,
+      tauxTva: 19,
+      tvaApplicable: true,
       actif: true,
-      codeBarres: '619000000002',
-      images: [],
-      unitHierarchy: { baseUnit: 'piece', baseUnitLabel: 'Pièce', availableUnits: ['piece'], salesAllowedUnits: ['piece'], defaultSaleUnit: 'piece', rules: [], salePrices: { piece: 65 }, purchasePrices: { piece: 40 } },
-      stock: { piece: { unite: 'piece', quantiteActuelle: 28, statut: 'EN_STOCK', localisation: 'MAGASIN', quantitesParLocalisation: { MAGASIN: 20, ENTREPOT: 8 } } },
-      pricing: { prixAchat: 40, prixAchatHt: 33.61, prixVente: 54.62, prixVenteTaxe: 65, margePercentage: 38, tvaInclusePrixAchat: false, tvaApplicable: true, tauxTva: 19, devise: 'TND', dateLastUpdate: nowIso() },
-      dateCreation: nowIso(),
+      active: true,
+      localisation: 'RAY-A',
+      dateCreation: '2026-01-20T10:05:00Z',
     },
     {
       id: 'prod-3',
-      sku: 'ELE-001',
-      nom: 'Disjoncteur différentiel 40A',
-      description: 'Protection 30mA type AC',
-      categorie: 'Électricité',
+      nom: 'Huile d’Olive 1L',
+      name: 'Huile d’Olive 1L',
+      sku: 'HUI-100',
+      codeBarres: '619100000201',
       categorieId: 'cat-2',
-      prixVente: 92,
-      stockTotal: 4,
-      valeurStock: 260,
-      valeurCommerciale: 368,
-      statut: 'STOCK_FAIBLE',
+      categorieNom: 'Épicerie',
+      uniteBase: 'LITRE',
+      baseUnit: 'LITRE',
+      quantiteStock: 35,
+      stockTotal: 35,
+      seuilAlerte: 10,
+      prixAchat: 18.0,
+      prixVente: 24.5,
+      prixVenteTtc: 24.5,
+      tauxTva: 7,
+      tvaApplicable: true,
       actif: true,
-      codeBarres: '619000000003',
-      images: [],
-      unitHierarchy: { baseUnit: 'piece', baseUnitLabel: 'Pièce', availableUnits: ['piece'], salesAllowedUnits: ['piece'], defaultSaleUnit: 'piece', rules: [], salePrices: { piece: 92 }, purchasePrices: { piece: 65 } },
-      stock: { piece: { unite: 'piece', quantiteActuelle: 4, statut: 'STOCK_FAIBLE', localisation: 'MAGASIN', quantitesParLocalisation: { MAGASIN: 4 } } },
-      pricing: { prixAchat: 65, prixAchatHt: 54.62, prixVente: 77.31, prixVenteTaxe: 92, margePercentage: 29, tvaInclusePrixAchat: false, tvaApplicable: true, tauxTva: 19, devise: 'TND', dateLastUpdate: nowIso() },
-      dateCreation: nowIso(),
+      active: true,
+      localisation: 'RES-01',
+      dateCreation: '2026-01-21T10:00:00Z',
+    },
+    {
+      id: 'prod-4',
+      nom: 'Pâtes Penne 500g',
+      name: 'Pâtes Penne 500g',
+      sku: 'PAT-500',
+      codeBarres: '619100000202',
+      categorieId: 'cat-2',
+      categorieNom: 'Épicerie',
+      uniteBase: 'PAQUET',
+      baseUnit: 'PAQUET',
+      quantiteStock: 9,
+      stockTotal: 9,
+      seuilAlerte: 15,
+      prixAchat: 1.45,
+      prixVente: 2.1,
+      prixVenteTtc: 2.1,
+      tauxTva: 7,
+      tvaApplicable: true,
+      actif: true,
+      active: true,
+      localisation: 'RAY-A',
+      dateCreation: '2026-01-21T10:15:00Z',
+    },
+    {
+      id: 'prod-5',
+      nom: 'Lessive Liquide 2L',
+      name: 'Lessive Liquide 2L',
+      sku: 'LES-200',
+      codeBarres: '619100000301',
+      categorieId: 'cat-3',
+      categorieNom: 'Hygiène & Entretien',
+      uniteBase: 'PIECE',
+      baseUnit: 'PIECE',
+      quantiteStock: 26,
+      stockTotal: 26,
+      seuilAlerte: 8,
+      prixAchat: 11.2,
+      prixVente: 15.9,
+      prixVenteTtc: 15.9,
+      tauxTva: 19,
+      tvaApplicable: true,
+      actif: true,
+      active: true,
+      localisation: 'RES-01',
+      dateCreation: '2026-01-22T10:00:00Z',
+    },
+    {
+      id: 'prod-6',
+      nom: 'Savon Liquide 500ml',
+      name: 'Savon Liquide 500ml',
+      sku: 'SAV-500',
+      codeBarres: '619100000302',
+      categorieId: 'cat-3',
+      categorieNom: 'Hygiène & Entretien',
+      uniteBase: 'PIECE',
+      baseUnit: 'PIECE',
+      quantiteStock: 0,
+      stockTotal: 0,
+      seuilAlerte: 10,
+      prixAchat: 3.1,
+      prixVente: 4.8,
+      prixVenteTtc: 4.8,
+      tauxTva: 19,
+      tvaApplicable: true,
+      actif: true,
+      active: true,
+      localisation: 'MAG-01',
+      dateCreation: '2026-01-22T10:20:00Z',
     },
   ],
   customers: [
-    { id: 'cust-1', name: 'Client Comptoir', phone: '', email: '', address: '', active: true, totalSpent: 0, invoiceCount: 0 },
-    { id: 'cust-2', name: 'SARL Bâtiment Nord', phone: '+216 71 200 100', email: 'achat@batimentnord.tn', address: 'Ariana', active: true, totalSpent: 1240, invoiceCount: 3 },
+    {
+      id: 'cust-1',
+      nom: 'Boutique El Amal',
+      name: 'Boutique El Amal',
+      email: 'elamal@client.local',
+      telephone: '+216 98 111 222',
+      adresse: 'Rue de la Liberté, Tunis',
+      matriculeFiscal: '1234567/A/M/000',
+      actif: true,
+      totalSpent: 4820.5,
+      invoiceCount: 12,
+    },
+    {
+      id: 'cust-2',
+      nom: 'Café Méditerranée',
+      name: 'Café Méditerranée',
+      email: 'medcafe@client.local',
+      telephone: '+216 55 333 444',
+      adresse: 'La Marsa, Tunis',
+      matriculeFiscal: '7654321/B/M/000',
+      actif: true,
+      totalSpent: 3190.0,
+      invoiceCount: 8,
+    },
+    {
+      id: 'cust-3',
+      nom: 'Client Passager',
+      name: 'Client Passager',
+      email: '',
+      telephone: '',
+      adresse: 'Comptoir',
+      actif: true,
+      totalSpent: 1520.2,
+      invoiceCount: 24,
+    },
   ],
   suppliers: [
-    { id: 'sup-1', name: 'Distributeur Outillage TN', code: 'SUP-001', phone: '+216 71 300 400', email: 'commandes@outillage.tn', active: true },
+    {
+      id: 'sup-1',
+      name: 'DistriNord Tunisie',
+      nom: 'DistriNord Tunisie',
+      code: 'FRN-001',
+      email: 'commandes@distrinord.local',
+      phone: '+216 71 555 001',
+      address: 'Zone Industrielle Charguia II',
+      active: true,
+    },
+    {
+      id: 'sup-2',
+      name: 'AgroPack Distribution',
+      nom: 'AgroPack Distribution',
+      code: 'FRN-002',
+      email: 'ventes@agropack.local',
+      phone: '+216 71 555 002',
+      address: 'Ben Arous, Tunis',
+      active: true,
+    },
   ],
   invoices: [
     {
       id: 'inv-1',
-      numero: 'FAC-2026-0001',
+      numeroFacture: 'FAC-2026-0001',
       type: 'VENTE',
-      nature: 'VENTE',
-      statut: 'VALIDEE',
+      typeFacture: 'VENTE',
+      dateFacture: todayStr(),
+      dateEmission: todayStr(),
+      clientOrSupplier: 'Boutique El Amal',
+      acheteur: { nom: 'Boutique El Amal', telephone: '+216 98 111 222' },
+      vendeur: { nom: 'SMP Demo Store' },
+      montantHT: 344.54,
+      tva: 65.46,
+      montantTTC: 410.0,
+      totalTtc: 410.0,
+      remiseGlobale: 0,
+      netAEncaisser: 410.0,
+      montantPaye: 410.0,
+      resteAPayer: 0,
       paymentStatus: 'PAID',
-      customerName: 'SARL Bâtiment Nord',
-      customerId: 'cust-2',
+      statut: 'PAYEE',
+      rawStatus: 'PAYEE',
+      modePaiement: 'ESPECES',
+      lignesCount: 2,
+      stockImpacting: true,
+      hasDocument: true,
+      tvaApplicable: true,
+      currencyCode: 'TND',
+      lignes: [
+        {
+          lineId: 1,
+          produitId: 'prod-1',
+          nomProduit: 'Eau Minérale 1.5L',
+          quantite: 40,
+          unite: 'PIECE',
+          localisation: 'RAY-A',
+          prixUnitaire: 1.15,
+          sousTotal: 46.0,
+          totalTTC: 46.0,
+          tvaApplicable: true,
+          tauxTva: 19,
+        },
+        {
+          lineId: 2,
+          produitId: 'prod-3',
+          nomProduit: 'Huile d’Olive 1L',
+          quantite: 14,
+          unite: 'LITRE',
+          localisation: 'RES-01',
+          prixUnitaire: 24.5,
+          sousTotal: 343.0,
+          totalTTC: 343.0,
+          tvaApplicable: true,
+          tauxTva: 7,
+        },
+      ],
+      historiquePaiements: [
+        {
+          id: 'pay-1',
+          modePaiement: 'ESPECES',
+          montant: 410.0,
+          statut: 'PAYE',
+          datePaiement: nowIso(),
+          cumulPaye: 410.0,
+          resteApresPaiement: 0,
+        },
+      ],
+      historiqueRetours: [],
       dateCreation: nowIso(),
-      totalHt: 310.92,
-      totalTva: 59.08,
-      totalTtc: 370,
-      paidAmount: 370,
-      remainingAmount: 0,
-      currency: 'TND',
-      lines: [],
+    },
+    {
+      id: 'inv-2',
+      numeroFacture: 'FAC-2026-0002',
+      type: 'VENTE',
+      typeFacture: 'VENTE',
+      dateFacture: todayStr(),
+      dateEmission: todayStr(),
+      clientOrSupplier: 'Café Méditerranée',
+      acheteur: { nom: 'Café Méditerranée', telephone: '+216 55 333 444' },
+      vendeur: { nom: 'SMP Demo Store' },
+      montantHT: 211.76,
+      tva: 40.24,
+      montantTTC: 252.0,
+      totalTtc: 252.0,
+      remiseGlobale: 0,
+      netAEncaisser: 252.0,
+      montantPaye: 100.0,
+      resteAPayer: 152.0,
+      paymentStatus: 'PARTIALLY_PAID',
+      statut: 'EN_ATTENTE',
+      rawStatus: 'EN_ATTENTE',
+      modePaiement: 'CHEQUE',
+      lignesCount: 1,
+      stockImpacting: true,
+      hasDocument: false,
+      tvaApplicable: true,
+      currencyCode: 'TND',
+      lignes: [
+        {
+          lineId: 1,
+          produitId: 'prod-2',
+          nomProduit: 'Café Moulu 250g',
+          quantite: 24,
+          unite: 'PIECE',
+          localisation: 'RAY-A',
+          prixUnitaire: 10.5,
+          sousTotal: 252.0,
+          totalTTC: 252.0,
+          tvaApplicable: true,
+          tauxTva: 19,
+        },
+      ],
+      historiquePaiements: [
+        {
+          id: 'pay-2',
+          modePaiement: 'ESPECES',
+          montant: 100.0,
+          statut: 'PARTIEL',
+          datePaiement: nowIso(),
+          cumulPaye: 100.0,
+          resteApresPaiement: 152.0,
+        },
+      ],
+      historiqueRetours: [],
+      dateCreation: nowIso(),
+    },
+    {
+      id: 'inv-3',
+      numeroFacture: 'ACH-2026-0001',
+      type: 'ACHAT',
+      typeFacture: 'ACHAT',
+      dateFacture: todayStr(),
+      dateEmission: todayStr(),
+      clientOrSupplier: 'DistriNord Tunisie',
+      fournisseur: 'DistriNord Tunisie',
+      fournisseurId: 'sup-1',
+      montantHT: 740.0,
+      tva: 140.6,
+      montantTTC: 880.6,
+      totalTtc: 880.6,
+      remiseGlobale: 0,
+      netAEncaisser: 880.6,
+      montantPaye: 880.6,
+      resteAPayer: 0,
+      paymentStatus: 'PAID',
+      statut: 'VALIDEE',
+      rawStatus: 'VALIDEE',
+      modePaiement: 'VIREMENT',
+      lignesCount: 2,
+      stockImpacting: true,
+      hasDocument: true,
+      tvaApplicable: true,
+      currencyCode: 'TND',
+      lignes: [],
+      historiquePaiements: [],
+      historiqueRetours: [],
+      dateCreation: nowIso(),
     },
   ],
-  brands: [
-    { id: 'br-1', code: 'BOSCH', name: 'Bosch', country: 'DE', sector: 'QUINCAILLERIE', active: true, productCount: 1 },
-    { id: 'br-2', code: 'SCHNEIDER', name: 'Schneider Electric', country: 'FR', sector: 'INDUSTRIAL', active: true, productCount: 1 },
+  movements: [
+    {
+      id: 'mov-1',
+      produitId: 'prod-1',
+      sku: 'EAU-150',
+      unite: 'PIECE',
+      quantite: 40,
+      type: 'SORTIE',
+      localisationSource: 'RAY-A',
+      origin: 'VENTE',
+      referenceNumber: 'FAC-2026-0001',
+      performedBy: 'Agent Caisse Demo',
+      createdAt: nowIso(),
+    },
+    {
+      id: 'mov-2',
+      produitId: 'prod-2',
+      sku: 'CAF-250',
+      unite: 'PIECE',
+      quantite: 24,
+      type: 'SORTIE',
+      localisationSource: 'RAY-A',
+      origin: 'VENTE',
+      referenceNumber: 'FAC-2026-0002',
+      performedBy: 'Agent Caisse Demo',
+      createdAt: nowIso(),
+    },
+    {
+      id: 'mov-3',
+      produitId: 'prod-3',
+      sku: 'HUI-100',
+      unite: 'LITRE',
+      quantite: 50,
+      type: 'ENTREE',
+      localisationDestination: 'RES-01',
+      origin: 'ACHAT',
+      referenceNumber: 'ACH-2026-0001',
+      performedBy: 'Administrateur Demo',
+      createdAt: nowIso(),
+    },
   ],
-  attributes: [
-    { id: 'attr-1', code: 'POWER_W', label: 'Puissance', type: 'NUMBER', unit: 'W', sector: 'QUINCAILLERIE', options: [] },
+  sessions: [
+    {
+      id: 'sess-1',
+      agentId: 'usr-agent',
+      agentName: 'Agent Caisse Demo',
+      sessionDate: todayStr(),
+      status: 'OPEN',
+      openingBalance: 200.0,
+      expectedBalance: 710.0,
+      totalSales: 510.0,
+      invoicesCount: 2,
+      openedAt: `${todayStr()}T08:00:00Z`,
+    },
   ],
-  enterpriseConfig: {
-    profiles: [
-      { key: 'QUINCAILLERIE', label: 'Quincaillerie', description: 'Gestion standard négoce et détail', active: true, recommendedModules: ['UNIVERSAL_CATALOG', 'UNIT_COMPOSITION', 'WAREHOUSES'] },
-      { key: 'AUTOMOTIVE', label: 'Automobile', description: 'Pièces et compatibilités véhicules', active: false, recommendedModules: ['VEHICLE_COMPATIBILITY', 'BRANDS_AND_REFERENCES'] },
-      { key: 'INDUSTRIAL', label: 'Industriel', description: 'Fournitures industrielles et traçabilité', active: false, recommendedModules: ['INDUSTRIAL_TRACEABILITY', 'TECHNICAL_ATTRIBUTES'] },
-      { key: 'CONSTRUCTION', label: 'Bâtiment', description: 'Matériaux et suivi chantier', active: false, recommendedModules: ['PROJECT_MANAGEMENT', 'QUOTATIONS'] },
-    ],
-    modules: [
-      { key: 'UNIVERSAL_CATALOG', layer: 'CORE', label: 'Catalogue universel', description: 'Produits et catégories', dependsOn: [], enabled: true, coreLocked: true, preservedRecordCount: 3, blockingActiveDependents: [] },
-      { key: 'UNIT_COMPOSITION', layer: 'BUSINESS', label: 'Conditionnement multi-unités', description: 'Pièce, paquet, carton, palette', dependsOn: ['UNIVERSAL_CATALOG'], enabled: true, coreLocked: false, preservedRecordCount: 0, blockingActiveDependents: [] },
-      { key: 'BRANDS_AND_REFERENCES', layer: 'BUSINESS', label: 'Marques et références', description: 'OEM, EAN et références croisées', dependsOn: ['UNIVERSAL_CATALOG'], enabled: true, coreLocked: false, preservedRecordCount: 2, blockingActiveDependents: [] },
-      { key: 'TECHNICAL_ATTRIBUTES', layer: 'BUSINESS', label: 'Attributs techniques', description: 'Champs personnalisés par secteur', dependsOn: ['UNIVERSAL_CATALOG'], enabled: true, coreLocked: false, preservedRecordCount: 1, blockingActiveDependents: [] },
-      { key: 'WAREHOUSES', layer: 'CORE', label: 'Dépôts et emplacements', description: 'Gestion multi-emplacements', dependsOn: [], enabled: true, coreLocked: true, preservedRecordCount: 3, blockingActiveDependents: [] },
-    ],
-    permissionsMatrix: [],
-    effectivePermissions: ['*'],
-    layers: [
-      { key: 'CORE', label: 'Socle', description: 'Fonctionnalités essentielles' },
-      { key: 'BUSINESS', label: 'Métier', description: 'Extensions opérationnelles' },
-      { key: 'EXTENSION', label: 'Secteur', description: 'Modules spécialisés' },
-    ],
-  },
-  backups: [],
-  exchangeHistory: [],
-  notifications: [],
-  audits: [],
-  sessions: [],
+  audits: [
+    {
+      id: 'aud-1',
+      action: 'LOGIN',
+      entityType: 'USER',
+      entityId: 'usr-admin',
+      username: 'admin',
+      details: 'Preview mode session initialized',
+      timestamp: nowIso(),
+    },
+  ],
 };
 
-function paginate(items, page = 0, pageSize = 20) {
-  const p = Math.max(0, Number(page) || 0);
-  const s = Math.max(1, Number(pageSize) || 20);
-  const start = p * s;
-  const content = items.slice(start, start + s);
-  const totalElements = items.length;
-  const totalPages = Math.max(1, Math.ceil(totalElements / s));
+function buildLocationTree() {
+  const byParent = new Map();
+  for (const loc of state.locations) {
+    const key = loc.parentCode || '__ROOT__';
+    if (!byParent.has(key)) byParent.set(key, []);
+    byParent.get(key).push(loc);
+  }
+  const makeNode = (loc) => ({
+    id: loc.id,
+    code: loc.code,
+    label: loc.label,
+    type: loc.type,
+    kind: loc.kind,
+    active: loc.active,
+    displayOrder: loc.displayOrder,
+    children: (byParent.get(loc.code) || []).map(makeNode),
+  });
+  return (byParent.get('__ROOT__') || []).map(makeNode);
+}
+
+function buildDashboardData() {
+  const sales = state.invoices.filter((i) => i.typeFacture === 'VENTE');
+  const purchases = state.invoices.filter((i) => i.typeFacture === 'ACHAT');
+  const salesRev = sales.reduce((s, i) => s + Number(i.totalTtc || 0), 0);
+  const purchTotal = purchases.reduce((s, i) => s + Number(i.totalTtc || 0), 0);
+  const stockValue = state.products.reduce(
+    (s, p) => s + Number(p.quantiteStock || 0) * Number(p.prixAchat || 0),
+    0,
+  );
+  const collected = sales.reduce((s, i) => s + Number(i.montantPaye || 0), 0);
+  const remaining = sales.reduce((s, i) => s + Number(i.resteAPayer || 0), 0);
+
   return {
-    content,
-    page: p,
-    number: p,
-    pageSize: s,
-    size: s,
-    totalElements,
-    totalPages,
-    hasNext: p + 1 < totalPages,
-    hasPrevious: p > 0,
+    scope: 'GLOBAL',
+    period: 'MONTH',
+    periodFrom: todayStr(),
+    periodTo: todayStr(),
+    statistics: {
+      totalProducts: state.products.length,
+      totalStockValue: Number(stockValue.toFixed(2)),
+      pendingInvoices: sales.filter((i) => i.paymentStatus !== 'PAID').length,
+      monthlyRevenue: Number(salesRev.toFixed(2)),
+      salesInvoicesCount: sales.length,
+      monthlySalesRevenue: Number(salesRev.toFixed(2)),
+      monthlyGrossProfit: Number((salesRev * 0.28).toFixed(2)),
+      monthlyNetCashFlow: Number((collected - purchTotal * 0.5).toFixed(2)),
+      purchaseInvoicesCount: purchases.length,
+      monthlyPurchases: Number(purchTotal.toFixed(2)),
+    },
+    financial: {
+      collectedAmount: Number(collected.toFixed(2)),
+      remainingToCollect: Number(remaining.toFixed(2)),
+      returnsCount: 0,
+      returnsAmount: 0,
+    },
+    sessionsSummary: {
+      total: state.sessions.length,
+      open: state.sessions.filter((s) => s.status === 'OPEN').length,
+      closed: state.sessions.filter((s) => s.status === 'CLOSED').length,
+      totalRevenue: Number(collected.toFixed(2)),
+    },
+    recentActivities: state.movements.slice(0, 6).map((m) => ({
+      id: m.id,
+      type: m.type,
+      description: `${m.type} · ${m.sku} (${m.quantite} ${m.unite})`,
+      timestamp: m.createdAt,
+      user: m.performedBy,
+      status: 'COMPLETED',
+      route: '/app/stock/audit',
+    })),
+    metrics: {
+      productsChangePercent: 12,
+      stockChangePercent: 4.5,
+      invoicesChangePercent: 8.2,
+      revenueChangePercent: 14.3,
+      salesInvoicesChangePercent: 9.1,
+      grossProfitChangePercent: 6.4,
+      purchaseInvoicesChangePercent: -2.1,
+    },
+    kpiIndicatifs: {
+      grossMarginRatePercent: 28.4,
+      marginValuatedCount: state.products.length,
+      marginTotalCount: state.products.length,
+      marginDataPartial: false,
+      paymentRatePercent: salesRev > 0 ? Math.round((collected / salesRev) * 100) : 100,
+      averageTicketTtc: sales.length > 0 ? Number((salesRev / sales.length).toFixed(2)) : 0,
+      estimatedRevenueNextMonth: Number((salesRev * 1.08).toFixed(2)),
+      estimatedProfitNextMonth: Number((salesRev * 0.3).toFixed(2)),
+      stockCoverageDays: 24,
+    },
   };
 }
 
-function makeToken(user) {
-  const payload = Buffer.from(
-    JSON.stringify({
-      sub: user.username,
-      id: user.id,
-      role: user.role,
-      iat: Date.now(),
-      exp: Date.now() + 8 * 60 * 60 * 1000,
-    }),
-  ).toString('base64url');
-  const sig = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
-  return `${payload}.${sig}`;
-}
+// ─── API Routes ─────────────────────────────────────────────────────────────
+const api = express.Router();
 
-function decodeToken(token) {
-  if (!token || typeof token !== 'string' || !token.includes('.')) return null;
-  const [payload, sig] = token.split('.');
-  if (!payload || !sig) return null;
-  try {
-    const expected = crypto.createHmac('sha256', TOKEN_SECRET).update(payload).digest('base64url');
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
-    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    if (typeof data.exp === 'number' && Date.now() > data.exp) return null;
-    return data;
-  } catch {
-    return null;
-  }
-}
-
-function readBearerUser(req) {
-  const header = req.headers.authorization || '';
-  if (!header.startsWith('Bearer ')) return null;
-  return decodeToken(header.slice(7).trim());
-}
-
-function requireRole(roles) {
-  return (req, res, next) => {
-    const user = readBearerUser(req);
-    if (!user) return res.status(401).json({ message: 'Authentication required.' });
-    if (roles && !roles.includes(user.role)) return res.status(403).json({ message: 'Forbidden.' });
-    req.authUser = user;
-    next();
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Setup & Company
-// ---------------------------------------------------------------------------
-app.get('/api/setup/status', (_req, res) => {
-  res.json({
-    ...state.setup,
-    companyName: state.company.companyName || state.setup.companyName || '',
-    previewMode: IS_PREVIEW,
-  });
-});
-app.get('/api/setup/company', (_req, res) => res.json(state.company));
-app.post('/api/setup/company', (req, res) => {
-  if (state.setup.completed && !state.setup.setupRequired) {
-    return res.status(403).json({ message: 'Initial setup is already completed.' });
-  }
-  const { companyName, storeName, address, phone, vatRate, country, currency, language } = req.body || {};
-  if (!companyName || typeof companyName !== 'string' || !companyName.trim()) {
-    return res.status(400).json({ message: 'Company name is required.' });
-  }
-  Object.assign(state.company, {
-    companyName: companyName.trim(),
-    ...(storeName !== undefined ? { storeName: String(storeName).trim() } : {}),
-    ...(address !== undefined ? { address: String(address).trim() } : {}),
-    ...(phone !== undefined ? { phone: String(phone).trim() } : {}),
-    ...(vatRate !== undefined ? { vatRate: Number(vatRate) } : {}),
-    ...(country ? { country: String(country).trim() } : {}),
-    ...(currency ? { currency: String(currency).trim() } : {}),
-    ...(language ? { language: String(language).trim() } : {}),
-  });
-  state.setup.companySetupExists = true;
+// Setup
+api.get('/setup/status', (_req, res) => res.json(state.setup));
+api.get('/setup/company', (_req, res) => res.json(state.company));
+api.post('/setup/company', (req, res) => {
+  Object.assign(state.company, req.body || {});
   state.setup.companyName = state.company.companyName;
-  if (country) state.setup.country = String(country).trim();
-  if (currency) state.setup.currency = String(currency).trim();
-  res.json({ ...state.setup, companyName: state.company.companyName });
+  state.setup.companySetupExists = true;
+  state.setup.country = state.company.country || state.setup.country;
+  state.setup.currency = state.company.currency || state.setup.currency;
+  state.setup.defaultTaxRate = state.company.vatRate ?? state.setup.defaultTaxRate;
+  res.json(state.setup);
 });
-app.post('/api/setup/admin', (req, res) => {
-  if (state.setup.completed && !state.setup.setupRequired) {
-    return res.status(403).json({ message: 'Initial setup is already completed.' });
-  }
-  const { username, password, fullName, email, preferredLanguage, gender } = req.body || {};
-  const cleanUser = typeof username === 'string' ? username.trim() : '';
-  if (!cleanUser) {
-    return res.status(400).json({ message: 'Username is required.' });
-  }
-  if (!password || typeof password !== 'string' || password.length < 6) {
-    return res.status(400).json({ message: 'Password must be at least 6 characters.' });
-  }
-  const existing = state.users.find((u) => u.username === cleanUser);
-  if (!existing) {
-    state.users.unshift({
-      id: `user-${Date.now()}`,
-      username: cleanUser,
-      passwordHash: hashPassword(password),
-      fullName: typeof fullName === 'string' && fullName.trim() ? fullName.trim() : cleanUser,
-      role: 'ADMIN',
-      email: typeof email === 'string' ? email.trim() : '',
-      preferredLanguage: preferredLanguage || 'fr',
-      gender: gender || 'MALE',
-      active: true,
-      createdAt: nowIso(),
-    });
-  }
+api.post('/setup/admin', (_req, res) => {
   state.setup.adminExists = true;
   res.json(state.setup);
 });
-app.post('/api/setup/location', (_req, res) => {
-  if (state.setup.completed && !state.setup.setupRequired) {
-    return res.status(403).json({ message: 'Initial setup is already completed.' });
-  }
-  res.json(state.setup);
-});
-app.post('/api/setup/finalize', (_req, res) => {
-  if (state.setup.completed && !state.setup.setupRequired) {
-    return res.status(403).json({ message: 'Initial setup is already completed.' });
-  }
+api.post('/setup/location', (_req, res) => res.json(state.setup));
+api.post('/setup/finalize', (_req, res) => {
   state.setup.completed = true;
   state.setup.setupRequired = false;
   state.setup.state = 'READY';
-  state.setup.step = 'DONE';
-  res.json({ ...state.setup, companyName: state.company.companyName });
+  res.json(state.setup);
 });
-app.get('/api/admin/company', (_req, res) => res.json(state.company));
-app.put('/api/admin/company', requireRole(['ADMIN']), (req, res) => {
+
+// Company
+api.get('/admin/company', (_req, res) => res.json(state.company));
+api.put('/admin/company', (req, res) => {
   Object.assign(state.company, req.body || {});
   state.setup.companyName = state.company.companyName;
   res.json(state.company);
 });
 
-// ---------------------------------------------------------------------------
-// Auth
-// ---------------------------------------------------------------------------
-app.post('/api/auth/login', (req, res) => {
-  const clientKey = req.ip || req.socket?.remoteAddress || 'local';
-  const rate = checkRateLimit(clientKey);
-  if (!rate.allowed) {
-    res.set('Retry-After', String(rate.retryAfterSec));
-    return res.status(429).json({ message: 'Too many attempts. Please try again shortly.' });
-  }
-
-  const rawUser = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
-  const rawPass = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!rawUser || !rawPass) {
-    return res.status(400).json({ message: 'Credentials are required.' });
-  }
-
+// Auth (preview credentials match built-in i18n keys: admin/admin & agent/agent)
+api.post('/auth/login', (req, res) => {
+  const { username, password } = req.body || {};
   const user = state.users.find(
-    (u) => u.active !== false && (u.username.toLowerCase() === rawUser.toLowerCase() || (u.email && u.email.toLowerCase() === rawUser.toLowerCase())),
+    (u) => u.username === String(username || '').trim().toLowerCase(),
   );
-  if (!user || !verifyPassword(rawPass, user.passwordHash)) {
-    recordFailedAttempt(clientKey);
-    return res.status(401).json({ message: 'Invalid credentials.' });
+  if (!user || password !== user.username) {
+    return res.status(401).json({ message: 'Invalid credentials' });
   }
-
-  clearFailedAttempts(clientKey);
-  const token = makeToken(user);
-  res.json({
+  const token = `preview-jwt-${user.role.toLowerCase()}-${Date.now()}`;
+  return res.json({
     token,
     user: {
       id: user.id,
       fullName: user.fullName,
       role: user.role,
-      preferredLanguage: user.preferredLanguage,
+      preferredLanguage: user.preferredLanguage || 'fr',
       gender: user.gender,
     },
   });
 });
 
-app.post('/api/auth/validate', (req, res) => {
-  const payload = decodeToken(req.body?.token || '');
-  if (!payload) return res.json({ valid: false });
-  res.json({ valid: true, username: payload.sub, role: payload.role });
+api.post('/auth/validate', (req, res) => {
+  const token = String(req.body?.token || '');
+  if (!token) return res.json({ valid: false });
+  const isAgent = token.includes('agent');
+  return res.json({ valid: true, username: isAgent ? 'agent' : 'admin', role: isAgent ? 'AGENT' : 'ADMIN' });
 });
 
-// ---------------------------------------------------------------------------
-// System Health
-// ---------------------------------------------------------------------------
-const healthPayload = () => {
+// Dashboard & charts
+api.get('/dashboard', (_req, res) => res.json(buildDashboardData()));
+api.get('/dashboard/statistics', (_req, res) => res.json(buildDashboardData().statistics));
+api.get('/dashboard/activities', (_req, res) => res.json(buildDashboardData()));
+api.get('/dashboard/aggregate', (_req, res) => {
+  const dashboard = buildDashboardData();
+  res.json({
+    scope: 'GLOBAL',
+    period: 'MONTH',
+    dashboard,
+    topSellingProducts: state.products.slice(0, 4).map((p, idx) => ({
+      productId: p.id,
+      productName: p.nom,
+      label: p.nom,
+      sku: p.sku,
+      salesCount: 40 - idx * 8,
+      totalRevenue: Number(((40 - idx * 8) * p.prixVente).toFixed(2)),
+      maxSales: 40,
+    })),
+    stockAlerts: state.products
+      .filter((p) => p.quantiteStock <= p.seuilAlerte)
+      .map((p) => ({
+        productId: p.id,
+        productName: p.nom,
+        sku: p.sku,
+        currentStock: p.quantiteStock,
+        alertThreshold: p.seuilAlerte,
+        status: p.quantiteStock === 0 ? 'critical' : 'warning',
+        locationCode: p.localisation,
+      })),
+    revenueChart: [
+      { date: '2026-12-20', value: 180 },
+      { date: '2026-12-21', value: 320 },
+      { date: '2026-12-22', value: 290 },
+      { date: '2026-12-23', value: 440 },
+      { date: '2026-12-24', value: 510 },
+      { date: '2026-12-25', value: 390 },
+      { date: todayStr(), value: 662 },
+    ],
+    totalProducts: state.products.length,
+    totalStockValue: dashboard.statistics.totalStockValue,
+  });
+});
+api.get('/dashboard/product-profitability', (_req, res) =>
+  res.json(
+    state.products.map((p, i) => ({
+      productId: p.id,
+      productName: p.nom,
+      productReference: p.sku,
+      categoryName: p.categorieNom,
+      totalMarginGenerated: Number(((p.prixVente - p.prixAchat) * 12).toFixed(2)),
+      marginRatePercent: Number((((p.prixVente - p.prixAchat) / p.prixVente) * 100).toFixed(1)),
+      salesCount: 12 + i * 2,
+      totalRevenue: Number((p.prixVente * (12 + i * 2)).toFixed(2)),
+      rank: i + 1,
+    })),
+  ),
+);
+api.get('/dashboard/dead-stock', (_req, res) => res.json([]));
+api.get('/dashboard/abc-analysis', (_req, res) => res.json({ items: [], summary: {} }));
+api.get('/dashboard/product-health', (req, res) => res.json(paginate([], req.query)));
+api.get('/dashboard/recommendations', (_req, res) => res.json({ recommendations: [] }));
+api.get('/dashboard/rotation-stock', (_req, res) => res.json([]));
+api.get('/workspace/summary', (_req, res) => res.json(buildDashboardData()));
+
+// System health
+api.get('/system/health', (_req, res) => {
   const mem = process.memoryUsage();
   const heapUsedMb = Math.round(mem.heapUsed / 1024 / 1024);
-  const heapMaxMb = Math.round(mem.heapTotal / 1024 / 1024) || 1;
-  return {
+  const heapMaxMb = Math.round(mem.heapTotal / 1024 / 1024) || 256;
+  res.json({
     status: 'UP',
-    uptimeSeconds: Math.floor((Date.now() - startedAt) / 1000),
-    dbStatus: 'IN_MEMORY_STUB',
+    uptimeSeconds: Math.round(process.uptime()),
+    dbStatus: 'IN_MEMORY_PREVIEW',
     memory: {
       heapUsedMb,
       heapMaxMb,
@@ -514,308 +860,512 @@ const healthPayload = () => {
       nonHeapUsedMb: Math.round(mem.rss / 1024 / 1024),
     },
     disk: { freeGb: 10, totalGb: 20, usedPercent: 50 },
-    activeThreads: 1,
-    warnings: ['Running with in-memory demo backend (Java/Spring Boot backend is not available in this runtime).'],
-    jvmVersion: `Node.js ${process.version}`,
+    activeThreads: 4,
+    warnings: ['Running in Node.js preview mode with in-memory demo data.'],
+    jvmVersion: `Node ${process.version}`,
     osInfo: `${process.platform} ${process.arch}`,
-  };
-};
-app.get('/api/system/health', (_req, res) => res.json(healthPayload()));
-app.get('/api/admin/health', (_req, res) => res.json(healthPayload()));
-
-// ---------------------------------------------------------------------------
-// Workspace Hub & Enterprise Config
-// ---------------------------------------------------------------------------
-app.get('/api/workspace/summary', (_req, res) => {
-  res.json({
-    stats: { monthlyRevenue: 370, salesInvoicesCount: state.invoices.length, auditEvents: state.audits.length },
-    enterprise: { customersCount: state.customers.length, suppliersCount: state.suppliers.length, pendingInvoices: 0, totalInvoices: state.invoices.length },
-    stock: { productsCount: state.products.length, categoriesCount: state.categories.length, locationsCount: state.locations.length, alertsCount: state.products.filter((p) => p.statut !== 'EN_STOCK').length },
-    sessions: { totalSessions: state.sessions.length, openSessions: 0, agentsCount: state.users.filter((u) => u.role === 'AGENT').length },
-    dataExchange: { backupsCount: state.backups.length, operationsCount: state.exchangeHistory.length, lastBackupAt: state.backups[0]?.createdAt ?? null },
   });
 });
 
-app.get('/api/enterprise/config', (_req, res) => res.json(state.enterpriseConfig));
-app.put('/api/enterprise/config/profiles', (req, res) => {
-  const active = new Set(req.body?.activeProfiles || []);
-  state.enterpriseConfig.profiles.forEach((p) => { p.active = active.has(p.key); });
-  res.json(state.enterpriseConfig);
-});
-app.patch('/api/enterprise/config/modules/:key', (req, res) => {
-  const mod = state.enterpriseConfig.modules.find((m) => m.key === req.params.key);
-  if (mod && !mod.coreLocked) mod.enabled = Boolean(req.body?.enabled);
-  res.json(state.enterpriseConfig);
-});
-
-// ---------------------------------------------------------------------------
-// Dashboard & Charts
-// ---------------------------------------------------------------------------
-function buildDashboard(period = 'MONTH') {
-  const totalStockValue = state.products.reduce((s, p) => s + Number(p.valeurStock || 0), 0);
-  const monthlyRevenue = state.invoices.reduce((s, inv) => s + Number(inv.totalTtc || 0), 0);
-  return {
-    scope: 'GLOBAL',
-    period,
-    periodFrom: nowIso(),
-    periodTo: nowIso(),
-    statistics: {
-      totalProducts: state.products.length,
-      totalStockValue,
-      pendingInvoices: 0,
-      monthlyRevenue,
-      salesInvoicesCount: state.invoices.length,
-      monthlySalesRevenue: monthlyRevenue,
-      monthlyGrossProfit: Math.round(monthlyRevenue * 0.3),
-      monthlyNetCashFlow: monthlyRevenue,
-      purchaseInvoicesCount: 0,
-      monthlyPurchases: 0,
-    },
-    financial: { collectedAmount: monthlyRevenue, remainingToCollect: 0, returnsCount: 0, returnsAmount: 0 },
-    sessionsSummary: { total: state.sessions.length, open: 0, closed: state.sessions.length, totalRevenue: monthlyRevenue },
-    recentActivities: [
-      { id: 'act-1', type: 'INVOICE', description: 'Facture FAC-2026-0001 validée', timestamp: nowIso(), user: 'admin', status: 'PAID', route: '/app/invoices/history' },
-      { id: 'act-2', type: 'STOCK', description: 'Stock faible: Disjoncteur différentiel 40A', timestamp: nowIso(), user: 'system', status: 'WARNING', route: '/app/stock' },
-    ],
-    metrics: { productsChangePercent: 0, stockChangePercent: 0, invoicesChangePercent: 0, revenueChangePercent: 0 },
-    kpiIndicatifs: { grossMarginRatePercent: 32, paymentRatePercent: 100, averageTicketTtc: monthlyRevenue, stockCoverageDays: 45 },
-  };
+// Stock locations
+function registerLocationRoutes(prefix) {
+  api.get(`${prefix}/tree`, (_req, res) => res.json(buildLocationTree()));
+  api.get(`${prefix}/active`, (_req, res) => res.json(state.locations.filter((l) => l.active)));
+  api.get(`${prefix}/default`, (_req, res) => {
+    const def = state.locations[0];
+    res.json({ code: def.code, label: def.label, type: def.type, displayOrder: def.displayOrder });
+  });
+  api.get(`${prefix}/policy`, (_req, res) =>
+    res.json({
+      creatableKinds: ['DEPARTMENT', 'STORAGE_AREA'],
+      kindRules: [
+        { parentKind: 'ROOT', parentTypes: ['STORE'], childKinds: ['DEPARTMENT', 'STORAGE_AREA'] },
+        { parentKind: 'DEPARTMENT', parentTypes: [], childKinds: ['STORAGE_AREA'] },
+      ],
+    }),
+  );
+  api.get(`${prefix}`, (_req, res) => res.json(state.locations));
+  api.post(`${prefix}`, (req, res) => {
+    const loc = {
+      id: uid('loc'),
+      code: req.body?.code || `LOC-${state.locations.length + 1}`,
+      label: req.body?.label || 'Nouvel emplacement',
+      type: req.body?.type || 'STORE',
+      kind: req.body?.kind || 'DEPARTMENT',
+      parentCode: req.body?.parentCode || 'MAG-01',
+      active: true,
+      configured: true,
+      displayOrder: state.locations.length + 1,
+      productCount: 0,
+      movementCount: 0,
+      totalQuantity: 0,
+      childrenCount: 0,
+    };
+    state.locations.push(loc);
+    res.status(201).json(loc);
+  });
+  api.get(`${prefix}/:code/products`, (req, res) => {
+    const list = state.products
+      .filter((p) => p.localisation === req.params.code)
+      .map((p) => ({
+        locationCode: p.localisation,
+        locationLabel: state.locations.find((l) => l.code === p.localisation)?.label || p.localisation,
+        productId: p.id,
+        sku: p.sku,
+        codeBarres: p.codeBarres,
+        productName: p.nom,
+        categorieId: p.categorieId,
+        unite: p.uniteBase,
+        quantity: p.quantiteStock,
+        baseUnit: p.uniteBase,
+        quantityInBaseUnit: p.quantiteStock,
+      }));
+    res.json(paginate(list, req.query));
+  });
+  api.get(`${prefix}/:code/movements`, (req, res) => {
+    const list = state.movements.filter(
+      (m) => m.localisationSource === req.params.code || m.localisationDestination === req.params.code,
+    );
+    res.json(paginate(list, req.query));
+  });
+  api.put(`${prefix}/:code`, (req, res) => {
+    const loc = state.locations.find((l) => l.code === req.params.code);
+    if (!loc) return res.status(404).json({ message: 'Location not found' });
+    Object.assign(loc, req.body || {});
+    res.json(loc);
+  });
+  api.delete(`${prefix}/:code`, (req, res) => {
+    const loc = state.locations.find((l) => l.code === req.params.code);
+    if (loc) loc.active = false;
+    res.status(204).end();
+  });
 }
+registerLocationRoutes('/admin/stock/locations');
+registerLocationRoutes('/agent/stock/locations');
 
-app.get('/api/dashboard', (req, res) => res.json(buildDashboard(req.query.period)));
-app.get('/api/dashboard/activities', (_req, res) => res.json(buildDashboard()));
-app.get('/api/dashboard/statistics', (_req, res) => res.json(buildDashboard().statistics));
-app.get('/api/dashboard/aggregate', (req, res) => {
-  const dashboard = buildDashboard(req.query.period);
+// Stock balances & movements
+api.get('/stock/balances/summary', (_req, res) => {
+  const totalQuantity = state.products.reduce((s, p) => s + Number(p.quantiteStock || 0), 0);
   res.json({
-    scope: 'GLOBAL',
-    period: req.query.period || 'MONTH',
-    dashboard,
-    topSellingProducts: state.products.slice(0, 3).map((p, i) => ({
-      productId: p.id, productName: p.nom, label: p.nom, salesCount: 5 - i, totalRevenue: p.prixVente * (5 - i), sku: p.sku, maxSales: 5,
-    })),
-    stockAlerts: state.products.filter((p) => p.stockTotal <= 5).map((p) => ({
-      productId: p.id, productName: p.nom, currentStock: p.stockTotal, alertThreshold: 5, status: p.stockTotal === 0 ? 'critical' : 'warning', sku: p.sku, locationCode: 'MAGASIN',
-    })),
-    revenueChart: [
-      { date: '2026-12-20', value: 120 },
-      { date: '2026-12-22', value: 240 },
-      { date: '2026-12-24', value: 185 },
-      { date: '2026-12-26', value: 370 },
-    ],
     totalProducts: state.products.length,
-    totalStockValue: dashboard.statistics.totalStockValue,
+    totalQuantity,
+    lowStockCount: state.products.filter((p) => p.quantiteStock > 0 && p.quantiteStock <= p.seuilAlerte).length,
+    outOfStockCount: state.products.filter((p) => p.quantiteStock === 0).length,
   });
 });
-app.get('/api/dashboard/product-profitability', (_req, res) => res.json([]));
-app.get('/api/dashboard/dead-stock', (_req, res) => res.json([]));
-app.get('/api/dashboard/abc-analysis', (_req, res) => res.json({
-  items: [],
-  summary: { classACount: 0, classBCount: 0, classCCount: 0, classARevenue: 0, classBRevenue: 0, classCRevenue: 0, classAPercentOfCatalog: 0, classBPercentOfCatalog: 0, classCPercentOfCatalog: 0 },
-}));
-app.get('/api/dashboard/product-health', (req, res) => res.json(paginate([], req.query.page, req.query.pageSize)));
-app.get('/api/dashboard/recommendations', (_req, res) => res.json({
-  generatedAt: nowIso(),
-  summary: { total: 0, reorder: 0, liquidate: 0, discontinue: 0, promote: 0, monitor: 0, star: 0 },
-  items: [],
-}));
-app.get('/api/charts', (_req, res) => res.json({
-  stockChart: { labels: ['En stock', 'Stock faible', 'Rupture'], datasets: [{ data: [2, 1, 0], backgroundColor: ['#059669', '#d97706', '#dc2626'] }] },
-  invoiceChart: { labels: ['Payées', 'En attente'], datasets: [{ data: [1, 0], backgroundColor: ['#059669', '#d97706'] }] },
-  revenueChart: { labels: ['S1', 'S2', 'S3', 'S4'], datasets: [{ label: 'CA', data: [120, 240, 185, 370], borderColor: '#1d4ed8', backgroundColor: 'rgba(29,78,216,0.12)' }] },
-  topProductsChart: { labels: state.products.map((p) => p.nom), datasets: [{ label: 'Ventes', data: [5, 4, 2], backgroundColor: '#1d4ed8' }], insights: [] },
-}));
+api.get('/stock/balances/per-location', (_req, res) =>
+  res.json(
+    state.products.map((p) => ({
+      productId: p.id,
+      productName: p.nom,
+      sku: p.sku,
+      locationCode: p.localisation,
+      quantity: p.quantiteStock,
+      baseUnit: p.uniteBase,
+    })),
+  ),
+);
+api.get('/stock/balances/location/:code', (req, res) =>
+  res.json(
+    state.products
+      .filter((p) => p.localisation === req.params.code)
+      .map((p) => ({
+        productId: p.id,
+        productName: p.nom,
+        sku: p.sku,
+        locationCode: p.localisation,
+        quantity: p.quantiteStock,
+        baseUnit: p.uniteBase,
+      })),
+  ),
+);
+api.get('/stock/balances/product/:id', (req, res) => {
+  const p = state.products.find((x) => x.id === req.params.id);
+  if (!p) return res.json([]);
+  res.json([{ productId: p.id, locationCode: p.localisation, quantity: p.quantiteStock, baseUnit: p.uniteBase }]);
+});
+api.get('/stock/audit/movements', (req, res) => res.json(paginate(state.movements, req.query)));
+api.post('/stock/entry', (req, res) => {
+  const p = state.products.find((x) => x.id === req.body?.produitId);
+  const qty = Number(req.body?.quantite || 0);
+  if (p) p.quantiteStock = (p.quantiteStock || 0) + qty;
+  const mov = { id: uid('mov'), ...req.body, type: 'ENTREE', createdAt: nowIso(), performedBy: 'Administrateur Demo' };
+  state.movements.unshift(mov);
+  res.status(201).json(mov);
+});
+api.post('/stock/exit', (req, res) => {
+  const p = state.products.find((x) => x.id === req.body?.produitId);
+  const qty = Number(req.body?.quantite || 0);
+  if (p) p.quantiteStock = Math.max(0, (p.quantiteStock || 0) - qty);
+  const mov = { id: uid('mov'), ...req.body, type: 'SORTIE', createdAt: nowIso(), performedBy: 'Administrateur Demo' };
+  state.movements.unshift(mov);
+  res.status(201).json(mov);
+});
+api.post('/stock/adjustment', (req, res) => {
+  const p = state.products.find((x) => x.id === req.body?.produitId);
+  if (p && typeof req.body?.quantite === 'number') p.quantiteStock = req.body.quantite;
+  const mov = { id: uid('mov'), ...req.body, type: 'ADJUSTMENT', createdAt: nowIso(), performedBy: 'Administrateur Demo' };
+  state.movements.unshift(mov);
+  res.status(201).json(mov);
+});
 
-// ---------------------------------------------------------------------------
-// Categories & Products
-// ---------------------------------------------------------------------------
-app.get('/api/categories/all', (_req, res) => res.json(state.categories));
-app.get('/api/categories', (req, res) => {
-  const q = String(req.query.q || '').toLowerCase();
-  const filtered = q ? state.categories.filter((c) => c.nom.toLowerCase().includes(q)) : state.categories;
-  res.json(paginate(filtered, req.query.page, req.query.pageSize));
+// Categories
+api.get('/categories/all', (_req, res) => res.json(state.categories));
+api.get('/categories', (req, res) => {
+  const filtered = filterByQuery(state.categories, req.query.q || req.query.search, ['name', 'nom', 'description']);
+  res.json(paginate(filtered, req.query));
 });
-app.get('/api/categories/:id', (req, res) => {
-  const cat = state.categories.find((c) => c.id === req.params.id);
-  if (!cat) return res.status(404).json({ message: 'Not found' });
-  res.json(cat);
-});
-app.post('/api/categories', (req, res) => {
-  const cat = { id: `cat-${Date.now()}`, nom: req.body?.nom || req.body?.name || 'Nouvelle catégorie', description: req.body?.description || '', icon: req.body?.icon || 'pricetag', couleur: req.body?.couleur || '#1d4ed8', parentId: req.body?.parentId || null, actif: true, nombreEnfants: 0, nombreProduits: 0, nombreProduitsTotal: 0, valeurStockTotal: 0, valeurCommercialeTotal: 0, dateCreation: nowIso(), dateModification: nowIso() };
+api.post('/categories', (req, res) => {
+  const cat = {
+    id: uid('cat'),
+    name: req.body?.nom || req.body?.name || 'Nouvelle catégorie',
+    nom: req.body?.nom || req.body?.name || 'Nouvelle catégorie',
+    description: req.body?.description || '',
+    icon: req.body?.icon || 'pricetag-outline',
+    color: req.body?.couleur || '#1d4ed8',
+    active: req.body?.actif !== false,
+    productsCount: 0,
+    totalProductsCount: 0,
+    stockValue: 0,
+    commercialValue: 0,
+    createdAt: nowIso(),
+  };
   state.categories.push(cat);
   res.status(201).json(cat);
 });
-app.put('/api/categories/:id', (req, res) => {
+api.put('/categories/:id', (req, res) => {
   const cat = state.categories.find((c) => c.id === req.params.id);
-  if (!cat) return res.status(404).json({ message: 'Not found' });
-  Object.assign(cat, req.body || {}, { dateModification: nowIso() });
+  if (!cat) return res.status(404).json({ message: 'Category not found' });
+  Object.assign(cat, req.body || {}, { name: req.body?.nom || req.body?.name || cat.name });
   res.json(cat);
 });
-app.delete('/api/categories/:id', (req, res) => {
+api.delete('/categories/:id', (req, res) => {
   state.categories = state.categories.filter((c) => c.id !== req.params.id);
   res.status(204).end();
 });
-app.get('/api/categories/:id/produits', (req, res) => {
-  const items = state.products.filter((p) => p.categorieId === req.params.id);
-  res.json(paginate(items, req.query.page, req.query.pageSize));
-});
 
-app.get('/api/produits/tax-definitions', (_req, res) => res.json([
-  { code: 'TVA_19', name: 'TVA Standard 19%', rate: 0.19, fiscalCountry: 'TN' },
-  { code: 'TVA_7', name: 'TVA Réduite 7%', rate: 0.07, fiscalCountry: 'TN' },
-  { code: 'EXONERE', name: 'Exonéré 0%', rate: 0, fiscalCountry: 'TN' },
-]));
-app.get('/api/produits/check-sku', (req, res) => {
-  const sku = String(req.query.sku || '').trim();
+// Products
+api.get('/produits/tax-definitions', (_req, res) =>
+  res.json([
+    { code: 'TVA_19', name: 'TVA 19%', rate: 19, defaultTax: true, treatment: 'TAXABLE' },
+    { code: 'TVA_7', name: 'TVA 7%', rate: 7, defaultTax: false, treatment: 'TAXABLE' },
+    { code: 'EXONERE', name: 'Exonéré', rate: 0, defaultTax: false, treatment: 'EXEMPT' },
+  ]),
+);
+api.get('/produits/check-sku', (req, res) => {
+  const sku = String(req.query.sku || '');
   const exists = state.products.some((p) => p.sku.toLowerCase() === sku.toLowerCase());
   res.json({ sku, available: !exists, archived: false });
 });
-app.get('/api/produits/stock-movements/recent', (req, res) => res.json(paginate([], req.query.page, req.query.pageSize)));
-app.get('/api/produits/search', (req, res) => {
-  const q = String(req.query.q || '').toLowerCase();
-  const items = state.products.filter((p) => p.nom.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
-  res.json(paginate(items, req.query.page, req.query.pageSize));
+api.get('/produits/search', (req, res) => {
+  const list = filterByQuery(state.products, req.query.q || req.query.search, ['nom', 'name', 'sku', 'codeBarres']);
+  res.json(paginate(list, req.query));
 });
-app.get('/api/produits', (req, res) => {
-  const q = String(req.query.search || req.query.q || '').toLowerCase();
-  const catId = req.query.categoryId;
-  const statut = req.query.statut;
-  let items = state.products.slice();
-  if (q) items = items.filter((p) => p.nom.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q));
-  if (catId) items = items.filter((p) => p.categorieId === catId);
-  if (statut) items = items.filter((p) => p.statut === statut);
-  res.json(paginate(items, req.query.page, req.query.pageSize));
+api.get('/produits/stock-movements/recent', (req, res) => res.json(paginate(state.movements, req.query)));
+api.get('/produits', (req, res) => {
+  const list = filterByQuery(state.products, req.query.q || req.query.search || req.query.nom, ['nom', 'name', 'sku', 'codeBarres']);
+  res.json(paginate(list, req.query));
 });
-app.get('/api/produits/:id', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  if (!p) return res.status(404).json({ message: 'Not found' });
+api.get('/produits/:id', (req, res) => {
+  const p = state.products.find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ message: 'Product not found' });
   res.json(p);
 });
-app.post('/api/produits', (req, res) => {
-  const id = `prod-${Date.now()}`;
-  const body = req.body || {};
-  const prod = {
-    id,
-    sku: body.sku || body.reference || `SKU-${Date.now()}`,
-    nom: body.nom || body.designation || 'Nouveau produit',
-    description: body.description || '',
-    categorie: state.categories.find((c) => c.id === body.categorieId)?.nom || '',
-    categorieId: body.categorieId || '',
-    prixVente: Number(body.prixVente || body.salePrice || 0),
-    stockTotal: Number(body.stockTotal || 0),
-    valeurStock: 0,
-    valeurCommerciale: 0,
-    statut: 'EN_STOCK',
+api.get('/produits/:id/stock-availability', (req, res) => {
+  const p = state.products.find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ message: 'Product not found' });
+  res.json({
+    produitId: p.id,
+    baseUnit: p.uniteBase,
+    quantityInBase: p.quantiteStock,
+    localisation: p.localisation,
+    views: [{ unit: p.uniteBase, label: p.uniteBase, quantity: p.quantiteStock, factorToBase: 1 }],
+    displaySummary: `${p.quantiteStock} ${p.uniteBase}`,
+  });
+});
+api.get('/produits/:id/unit-hierarchy', (req, res) => {
+  const p = state.products.find((x) => x.id === req.params.id);
+  const baseUnit = p?.uniteBase || 'PIECE';
+  res.json({
+    baseUnit,
+    rules: [],
+    availableUnits: [baseUnit],
+    salePrices: { [baseUnit]: p?.prixVente || 0 },
+    purchasePrices: { [baseUnit]: p?.prixAchat || 0 },
+    currencyCode: state.company.currency,
+  });
+});
+api.get('/produits/:id/stock-movements', (req, res) => {
+  const list = state.movements.filter((m) => m.produitId === req.params.id);
+  res.json(paginate(list, req.query));
+});
+api.post('/produits', (req, res) => {
+  const p = {
+    id: uid('prod'),
+    nom: req.body?.nom || req.body?.name || 'Nouveau produit',
+    name: req.body?.nom || req.body?.name || 'Nouveau produit',
+    sku: req.body?.sku || `SKU-${state.products.length + 1}`,
+    codeBarres: req.body?.codeBarres || '',
+    categorieId: req.body?.categorieId || 'cat-1',
+    uniteBase: req.body?.uniteBase || 'PIECE',
+    baseUnit: req.body?.uniteBase || 'PIECE',
+    quantiteStock: Number(req.body?.quantiteStock ?? 0),
+    stockTotal: Number(req.body?.quantiteStock ?? 0),
+    seuilAlerte: Number(req.body?.seuilAlerte ?? 5),
+    prixAchat: Number(req.body?.prixAchat ?? 0),
+    prixVente: Number(req.body?.prixVente ?? 0),
+    prixVenteTtc: Number(req.body?.prixVente ?? 0),
+    tauxTva: Number(req.body?.tauxTva ?? 19),
+    tvaApplicable: true,
     actif: true,
-    codeBarres: body.codeBarres || '',
-    images: [],
-    unitHierarchy: { baseUnit: 'piece', baseUnitLabel: 'Pièce', availableUnits: ['piece'], salesAllowedUnits: ['piece'], defaultSaleUnit: 'piece', rules: [], salePrices: {}, purchasePrices: {} },
-    stock: {},
-    pricing: { prixAchat: Number(body.prixAchat || 0), prixVente: Number(body.prixVente || 0), prixVenteTaxe: Number(body.prixVente || 0), tauxTva: 19, tvaApplicable: true, devise: state.company.currency, dateLastUpdate: nowIso() },
+    active: true,
+    localisation: req.body?.localisation || 'MAG-01',
     dateCreation: nowIso(),
   };
-  state.products.unshift(prod);
-  res.status(201).json(prod);
+  state.products.unshift(p);
+  res.status(201).json(p);
 });
-app.put('/api/produits/:id', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  if (!p) return res.status(404).json({ message: 'Not found' });
+api.put('/produits/:id', (req, res) => {
+  const p = state.products.find((x) => x.id === req.params.id);
+  if (!p) return res.status(404).json({ message: 'Product not found' });
   Object.assign(p, req.body || {});
   res.json(p);
 });
-app.delete('/api/produits/:id', (req, res) => {
-  state.products = state.products.filter((item) => item.id !== req.params.id);
+api.delete('/produits/:id', (req, res) => {
+  state.products = state.products.filter((x) => x.id !== req.params.id);
   res.status(204).end();
 });
-app.get('/api/produits/:id/unit-hierarchy', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  res.json(p?.unitHierarchy || { baseUnit: 'piece', rules: [], availableUnits: ['piece'], salePrices: {}, purchasePrices: {} });
+
+// Customers & Suppliers
+api.get('/customers/search-paged', (req, res) => {
+  const list = filterByQuery(state.customers, req.query.q || req.query.search || req.query.query, ['nom', 'name', 'email', 'telephone']);
+  res.json(paginate(list, req.query));
 });
-app.get('/api/produits/:id/stock-availability', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  res.json({ produitId: req.params.id, baseUnit: 'piece', quantityInBase: p?.stockTotal || 0, views: [{ unit: 'piece', label: 'Pièce', quantity: p?.stockTotal || 0, factorToBase: 1 }], displaySummary: `${p?.stockTotal || 0} pièce(s)` });
+api.get('/customers/search', (req, res) =>
+  res.json(filterByQuery(state.customers, req.query.q || req.query.search, ['nom', 'name', 'email', 'telephone'])),
+);
+api.get('/customers', (req, res) => res.json(paginate(state.customers, req.query)));
+api.get('/customers/:id', (req, res) => {
+  const c = state.customers.find((x) => x.id === req.params.id);
+  if (!c) return res.status(404).json({ message: 'Customer not found' });
+  res.json(c);
 });
-app.get('/api/produits/:id/invoice-context', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  if (!p) return res.status(404).json({ message: 'Not found' });
-  res.json({ ...p, availableLocations: [{ code: 'MAGASIN', label: 'Magasin Principal', unit: 'piece', quantity: p.stockTotal }], defaultLocation: 'MAGASIN' });
+api.post('/customers', (req, res) => {
+  const c = { id: uid('cust'), actif: true, ...req.body, name: req.body?.nom || req.body?.name };
+  state.customers.unshift(c);
+  res.status(201).json(c);
 });
-app.post('/api/produits/:id/context', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  res.json(p || {});
+api.get('/admin/procurement/suppliers', (req, res) => res.json(paginate(state.suppliers, req.query)));
+api.get('/admin/procurement/suppliers/:id', (req, res) => {
+  const s = state.suppliers.find((x) => x.id === req.params.id);
+  if (!s) return res.status(404).json({ message: 'Supplier not found' });
+  res.json(s);
+});
+api.post('/admin/procurement/suppliers', (req, res) => {
+  const s = { id: uid('sup'), active: true, ...req.body, nom: req.body?.name || req.body?.nom };
+  state.suppliers.unshift(s);
+  res.status(201).json(s);
 });
 
-// ---------------------------------------------------------------------------
-// Locations & Stock Balances
-// ---------------------------------------------------------------------------
-function registerLocationRoutes(prefix) {
-  app.get(`${prefix}/active`, (_req, res) => res.json(state.locations));
-  app.get(`${prefix}/default`, (_req, res) => res.json({ locationCode: 'MAGASIN', label: 'Magasin Principal', location: state.locations[0] }));
-  app.get(`${prefix}/policy`, (_req, res) => res.json({ requireLocation: false, allowNegativeStock: false }));
-  app.get(`${prefix}/tree`, (_req, res) => res.json([
-    { ...state.locations[0], children: [state.locations[2]] },
-    { ...state.locations[1], children: [] },
-  ]));
-  app.get(`${prefix}/:code/products`, (req, res) => res.json(paginate(state.products, req.query.page, req.query.pageSize)));
-  app.get(`${prefix}/:code/movements`, (req, res) => res.json(paginate([], req.query.page, req.query.pageSize)));
-}
-registerLocationRoutes('/api/admin/stock/locations');
-registerLocationRoutes('/api/agent/stock/locations');
-app.get('/api/sales/stock-location', (_req, res) => res.json({ locationCode: 'MAGASIN', label: 'Magasin Principal' }));
-app.get('/api/stock/balances/summary', (_req, res) => res.json({ totalProducts: state.products.length, totalQuantity: state.products.reduce((s, p) => s + p.stockTotal, 0), lowStockCount: 1, outOfStockCount: 0 }));
-app.get('/api/stock/balances/per-location', (_req, res) => res.json(state.locations.map((l) => ({ locationCode: l.code, label: l.label, totalQuantity: l.code === 'MAGASIN' ? 33 : 13, productCount: state.products.length }))));
-app.get('/api/stock/balances/product/:id', (req, res) => {
-  const p = state.products.find((item) => item.id === req.params.id);
-  res.json([{ locationCode: 'MAGASIN', label: 'Magasin Principal', quantity: p?.stockTotal || 0, unit: 'piece' }]);
-});
-
-// ---------------------------------------------------------------------------
-// Catalog, CRM, Suppliers, Invoices, Users, Sessions, Data Exchange
-// ---------------------------------------------------------------------------
-app.get('/api/catalog/brands', (_req, res) => res.json(state.brands));
-app.post('/api/catalog/brands', (req, res) => {
-  const brand = { id: `br-${Date.now()}`, active: true, productCount: 0, ...(req.body || {}) };
-  state.brands.push(brand);
-  res.status(201).json(brand);
-});
-app.get('/api/catalog/attributes', (_req, res) => res.json(state.attributes));
-app.post('/api/catalog/attributes', (req, res) => {
-  const attr = { id: `attr-${Date.now()}`, ...(req.body || {}) };
-  state.attributes.push(attr);
-  res.status(201).json(attr);
-});
-
-app.get('/api/admin/customers', (req, res) => res.json(paginate(state.customers, req.query.page, req.query.pageSize)));
-app.get('/api/customers', (req, res) => res.json(paginate(state.customers, req.query.page, req.query.pageSize)));
-app.get('/api/admin/procurement/suppliers', (req, res) => res.json(paginate(state.suppliers, req.query.page, req.query.pageSize)));
-app.get('/api/factures', (req, res) => res.json(paginate(state.invoices, req.query.page, req.query.pageSize)));
-app.get('/api/admin/factures', (req, res) => res.json(paginate(state.invoices, req.query.page, req.query.pageSize)));
-app.get('/api/agent/factures', (req, res) => res.json(paginate(state.invoices, req.query.page, req.query.pageSize)));
-app.get('/api/admin/users', requireRole(['ADMIN']), (req, res) => res.json(paginate(state.users.map(({ passwordHash, ...u }) => u), req.query.page, req.query.pageSize)));
-app.get('/api/admin/backups', (_req, res) => res.json(state.backups));
-app.get('/api/data-exchange/history', (_req, res) => res.json(state.exchangeHistory));
-app.get('/api/notifications', (req, res) => res.json(paginate(state.notifications, req.query.page, req.query.pageSize)));
-app.get('/api/audits', (req, res) => res.json(paginate(state.audits, req.query.page, req.query.pageSize)));
-
-// Generic fallback for remaining backend routes not yet migrated
-app.all('/api/*', (req, res) => {
-  if (req.method === 'GET') {
-    if (req.path.endsWith('/all') || req.path.endsWith('/recent') || req.path.endsWith('/inbox')) {
-      return res.json([]);
-    }
-    return res.json(paginate([], req.query.page, req.query.pageSize));
+// Invoices
+api.get('/factures', (req, res) => {
+  let list = [...state.invoices];
+  if (req.query.type) list = list.filter((i) => i.typeFacture === req.query.type);
+  if (req.query.statut) list = list.filter((i) => i.statut === req.query.statut || i.rawStatus === req.query.statut);
+  if (req.query.supplierId) list = list.filter((i) => i.fournisseurId === req.query.supplierId);
+  if (req.query.q || req.query.search) {
+    list = filterByQuery(list, req.query.q || req.query.search, ['numeroFacture', 'clientOrSupplier', 'fournisseur']);
   }
-  return res.status(501).json({ error: `API route not yet migrated to Node.js mock: ${req.method} ${req.path}` });
+  const paged = paginate(list, req.query);
+  res.json({
+    ...paged,
+    summary: {
+      totalCount: list.length,
+      totalTtc: list.reduce((s, i) => s + Number(i.totalTtc || 0), 0),
+      totalNet: list.reduce((s, i) => s + Number(i.netAEncaisser || 0), 0),
+      totalPaid: list.reduce((s, i) => s + Number(i.montantPaye || 0), 0),
+      remainingAmount: list.reduce((s, i) => s + Number(i.resteAPayer || 0), 0),
+      pendingPayments: list.filter((i) => i.paymentStatus !== 'PAID').length,
+      stockInvoices: list.filter((i) => i.stockImpacting).length,
+      activeReturns: 0,
+      returnedAmount: 0,
+      sessionCount: list.length,
+      outOfSessionCount: 0,
+      legacyUnassignedCount: 0,
+    },
+  });
+});
+api.get('/factures/:id', (req, res) => {
+  const inv = state.invoices.find((i) => i.id === req.params.id);
+  if (!inv) return res.status(404).json({ message: 'Invoice not found' });
+  res.json(inv);
+});
+api.post('/factures', (req, res) => {
+  const type = req.body?.typeFacture || 'VENTE';
+  const total = Number(req.body?.montantTTC ?? 0);
+  const supplier = req.body?.fournisseurId
+    ? state.suppliers.find((s) => s.id === req.body.fournisseurId)
+    : null;
+  const supplierName = req.body?.fournisseur || supplier?.name || supplier?.nom || 'Fournisseur';
+  const inv = {
+    id: uid('inv'),
+    numeroFacture: req.body?.numeroFacture || `${type === 'ACHAT' ? 'ACH' : 'FAC'}-2026-${String(state.invoices.length + 1).padStart(4, '0')}`,
+    type,
+    typeFacture: type,
+    dateFacture: req.body?.dateEmission || todayStr(),
+    dateEmission: req.body?.dateEmission || todayStr(),
+    fournisseurId: req.body?.fournisseurId || null,
+    fournisseur: type === 'ACHAT' ? supplierName : null,
+    clientOrSupplier: type === 'ACHAT' ? supplierName : (req.body?.acheteur?.nom || 'Client Passager'),
+    montantHT: Number(req.body?.montantHT ?? total / 1.19),
+    tva: Number(req.body?.tva ?? total - total / 1.19),
+    montantTTC: total,
+    totalTtc: total,
+    netAEncaisser: total,
+    montantPaye: 0,
+    resteAPayer: total,
+    paymentStatus: 'UNPAID',
+    statut: 'EN_ATTENTE',
+    rawStatus: 'EN_ATTENTE',
+    stockImpacting: type === 'ACHAT' ? false : true,
+    hasDocument: false,
+    lignes: req.body?.lignes || [],
+    historiquePaiements: [],
+    historiqueRetours: [],
+    dateCreation: nowIso(),
+  };
+  state.invoices.unshift(inv);
+  res.status(201).json(inv);
+});
+api.patch('/factures/:id/paiement', (req, res) => {
+  const inv = state.invoices.find((i) => i.id === req.params.id);
+  if (!inv) return res.status(404).json({ message: 'Invoice not found' });
+  const amt = Number(req.body?.montant || 0);
+  inv.montantPaye = Number((Number(inv.montantPaye || 0) + amt).toFixed(2));
+  inv.resteAPayer = Math.max(0, Number((Number(inv.netAEncaisser || 0) - inv.montantPaye).toFixed(2)));
+  inv.paymentStatus = inv.resteAPayer === 0 ? 'PAID' : 'PARTIALLY_PAID';
+  inv.statut = inv.resteAPayer === 0 ? 'VALIDEE' : 'EN_ATTENTE';
+  inv.historiquePaiements = inv.historiquePaiements || [];
+  inv.historiquePaiements.push({
+    id: uid('pay'),
+    modePaiement: req.body?.modePaiement || 'ESPECES',
+    montant: amt,
+    statut: inv.paymentStatus,
+    datePaiement: nowIso(),
+    cumulPaye: inv.montantPaye,
+    resteApresPaiement: inv.resteAPayer,
+  });
+  res.json(inv);
+});
+api.patch('/factures/:id/validation', (req, res) => {
+  const inv = state.invoices.find((i) => i.id === req.params.id);
+  if (!inv) return res.status(404).json({ message: 'Invoice not found' });
+  inv.statut = 'VALIDEE';
+  inv.rawStatus = 'VALIDEE';
+  res.json(inv);
+});
+api.delete('/factures/:id', (req, res) => {
+  state.invoices = state.invoices.filter((i) => i.id !== req.params.id);
+  res.status(204).end();
 });
 
-// ---------------------------------------------------------------------------
-// Static Angular SPA serving + fallback
-// ---------------------------------------------------------------------------
-app.use(express.static(DIST_DIR, { maxAge: '1h', index: false }));
-app.get('*', (_req, res) => {
-  res.sendFile(INDEX_HTML);
+// Sessions
+api.get('/agent/daily-sessions/current', (_req, res) => res.json(state.sessions[0] || null));
+api.get('/agent/daily-sessions/overview', (_req, res) =>
+  res.json({ currentSession: state.sessions[0] || null, recentSessions: state.sessions }),
+);
+api.get('/agent/daily-sessions/history', (req, res) => res.json(paginate(state.sessions, req.query)));
+api.get('/admin/daily-sessions', (req, res) => res.json(paginate(state.sessions, req.query)));
+api.get('/admin/daily-sessions/presence-summary', (_req, res) =>
+  res.json({ total: state.sessions.length, open: 1, closed: 0, present: 1 }),
+);
+api.post('/agent/daily-sessions/open', (req, res) => {
+  const sess = {
+    id: uid('sess'),
+    agentId: 'usr-agent',
+    agentName: 'Agent Caisse Demo',
+    sessionDate: todayStr(),
+    status: 'OPEN',
+    openingBalance: Number(req.body?.openingBalance || 0),
+    expectedBalance: Number(req.body?.openingBalance || 0),
+    totalSales: 0,
+    invoicesCount: 0,
+    openedAt: nowIso(),
+  };
+  state.sessions.unshift(sess);
+  res.status(201).json(sess);
 });
+api.post('/agent/daily-sessions/close', (_req, res) => {
+  if (state.sessions[0]) {
+    state.sessions[0].status = 'CLOSED';
+    state.sessions[0].closedAt = nowIso();
+  }
+  res.json(state.sessions[0] || {});
+});
+
+// Users
+api.get('/admin/users', (req, res) => res.json(paginate(state.users, req.query)));
+api.get('/admin/users/:id', (req, res) => {
+  const user = state.users.find((u) => u.id === req.params.id);
+  if (!user) return res.status(404).json({ message: 'User not found' });
+  res.json(user);
+});
+api.post('/admin/users', (req, res) => {
+  const u = { id: uid('usr'), active: true, enabled: true, createdAt: nowIso(), ...req.body };
+  state.users.push(u);
+  res.status(201).json(u);
+});
+
+// Audit, notifications, activity
+api.get('/audits', (req, res) => res.json(paginate(state.audits, req.query)));
+api.get('/notifications', (_req, res) => res.json([]));
+api.get('/activity/today', (_req, res) =>
+  res.json({ date: todayStr(), movements: state.movements, invoices: state.invoices }),
+);
+api.get('/admin/intents/recent', (_req, res) => res.json([]));
+api.get('/admin/intents/inbox', (_req, res) => res.json([]));
+api.get('/admin/stock/consistency', (_req, res) => res.json({ status: 'HEALTHY', issues: [], checkedAt: nowIso() }));
+api.get('/enterprise/config', (_req, res) => res.json({ company: state.company, modules: {} }));
+api.get('/enterprise/config/profiles', (_req, res) => res.json([]));
+api.get('/crm/dashboard', (_req, res) => res.json({ totalCustomers: state.customers.length, activeCustomers: state.customers.length, segments: [] }));
+api.get('/admin/services/definitions/active', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/services/definitions', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/services/executions', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/promotions', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/returns', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/transfers', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/inventory/sessions', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/procurement/purchase-orders', (req, res) => res.json(paginate([], req.query)));
+api.get('/admin/backups', (_req, res) => res.json([]));
+api.get('/data-exchange/history', (req, res) => res.json(paginate([], req.query)));
+api.get('/catalog/brands', (_req, res) => res.json([]));
+api.get('/catalog/attributes', (_req, res) => res.json([]));
+
+// Catch-all fallback for any remaining preview API calls
+api.use((req, res) => {
+  if (req.method === 'GET') {
+    if (req.query.page !== undefined || req.query.pageSize !== undefined) {
+      return res.json(paginate([], req.query));
+    }
+    return res.json({});
+  }
+  return res.json({ ok: true, previewMode: true });
+});
+
+app.use('/api', api);
+
+// ─── Static Angular SPA serving ─────────────────────────────────────────────
+if (fs.existsSync(DIST_DIR)) {
+  app.use(express.static(DIST_DIR));
+  app.get('*', (_req, res) => {
+    res.sendFile(path.join(DIST_DIR, 'index.html'));
+  });
+} else {
+  app.get('*', (_req, res) => {
+    res.status(503).send('Angular build output not found. Run "npm run build" first.');
+  });
+}
 
 app.listen(PORT, HOST, () => {
-  console.log(`[server] Stock Manager Processor Lite running at http://${HOST}:${PORT}`);
+  console.log(`Stock Manager Processor Lite preview server listening on http://${HOST}:${PORT}`);
 });

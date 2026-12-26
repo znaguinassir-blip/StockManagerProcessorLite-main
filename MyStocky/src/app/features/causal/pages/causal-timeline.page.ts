@@ -13,6 +13,7 @@ import { EmptyStateComponent } from '../../../shared/ui/empty-state.component';
 import { ErrorStateComponent } from '../../../shared/ui/error-state.component';
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { SmpEnumPipe } from '../../../shared/pipes/smp-enum.pipe';
 import { AbcAnalysisResponse, AbcItemDTO, DeadStockDTO, ProductHealthScoreDTO, ProductProfitabilityDTO, ProductRotationDTO, RecommendationResponse } from '../../stock/models/stock-kpi.model';
 import { CausalProjectionService } from '../data/causal-projection.service';
@@ -22,7 +23,7 @@ import { locationTypeIcon, locationNameKey } from '../../stock/models/stock.mode
 @Component({
   selector: 'app-causal-timeline-page',
   standalone: true,
-  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, TranslatePipe, SmpEnumPipe],
+  imports: [CommonModule, RouterLink, PageHeaderComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpPaginationComponent, TranslatePipe, SmpEnumPipe],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <app-page-header
@@ -138,11 +139,15 @@ import { locationTypeIcon, locationNameKey } from '../../stock/models/stock.mode
           </div>
         </div>
 
-        <div class="pager" *ngIf="!loading() && movements().totalPages > 1">
-          <small>{{ 'causal.timeline.page_label' | translate:{ page: movements().page + 1, total: Math.max(movements().totalPages, 1) } }}</small>
-          <button class="smp-action-secondary btn-sm" type="button" [disabled]="!movements().hasPrevious" (click)="loadMovements(movements().page - 1)">{{ 'causal.timeline.prev' | translate }}</button>
-          <button class="smp-action-secondary btn-sm" type="button" [disabled]="!movements().hasNext" (click)="loadMovements(movements().page + 1)">{{ 'causal.timeline.next' | translate }}</button>
-        </div>
+        <app-smp-pagination
+          *ngIf="!loading()"
+          [page]="movements().page"
+          [totalPages]="movements().totalPages"
+          [totalElements]="movements().totalElements"
+          [pageSize]="movements().pageSize || 20"
+          [loading]="loading()"
+          (pageChange)="loadMovements($event)"
+        />
 
         <ng-template #emptyMovements>
           <app-empty-state *ngIf="!loading()" icon="STK" [title]="'causal.timeline.empty_mvt_title' | translate" [description]="'causal.timeline.empty_mvt_desc' | translate" />

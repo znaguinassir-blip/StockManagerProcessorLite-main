@@ -113,6 +113,12 @@ export class InvoiceRepository {
     return this.http.patch<InvoiceDetailResponse>(this.api.url(`/factures/${invoiceId}/validation`), {});
   }
 
+  uploadDocument(invoiceId: string, file: File): Observable<InvoiceDetailResponse> {
+    const formData = new FormData();
+    formData.append('file', file, file.name);
+    return this.http.post<InvoiceDetailResponse>(this.api.url(`/factures/${invoiceId}/upload`), formData);
+  }
+
   applyGlobalDiscount(invoiceId: string, remiseGlobale: number): Observable<InvoiceDetailResponse> {
     return this.http.patch<InvoiceDetailResponse>(this.api.url(`/factures/${invoiceId}/remise-globale`), { remiseGlobale });
   }

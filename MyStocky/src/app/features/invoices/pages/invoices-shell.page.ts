@@ -21,14 +21,11 @@ import { AuthSessionService } from '../../../core/services/auth-session.service'
         <a routerLink="/app/invoices/history" routerLinkActive="active">
           {{ 'commercial.nav.history' | translate }}
         </a>
-        <a routerLink="/app/invoices/receipts" routerLinkActive="active">
-          {{ 'commercial.nav.receipts' | translate }}
+        <a routerLink="/app/invoices/documents" routerLinkActive="active">
+          {{ 'commercial.nav.documents' | translate }}
         </a>
         <a routerLink="/app/invoices/returns" routerLinkActive="active">
           {{ 'commercial.nav.returns' | translate }}
-        </a>
-        <a *ngIf="isAdmin()" routerLink="/app/invoices/print" routerLinkActive="active">
-          {{ 'commercial.nav.print' | translate }}
         </a>
       </div>
       <div class="nav-group secondary" *ngIf="isAdmin()">

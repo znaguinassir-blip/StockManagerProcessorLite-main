@@ -19,15 +19,26 @@ import { SmpButtonComponent } from './smp-button.component';
   `,
   styles: [`
     .form-actions {
-      display: flex; justify-content: flex-end; gap: var(--smp-space-3);
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+      gap: var(--smp-space-3);
       flex-wrap: wrap;
-      padding-top: var(--smp-space-3); border-top: 1px solid var(--smp-border, #E2E8F0);
-      margin-top: var(--smp-space-3);
+      padding-top: var(--smp-space-4);
+      border-top: 1px solid var(--smp-border-soft);
+      margin-top: var(--smp-space-1);
     }
-    :host-context(html[dir="rtl"]) .form-actions { justify-content: flex-start; }
+    .form-actions button {
+      min-width: 118px;
+    }
     @media (max-width: 520px) {
-      .form-actions { flex-direction: column; }
-      .form-actions button { width: 100%; }
+      .form-actions {
+        flex-direction: column-reverse;
+        align-items: stretch;
+      }
+      .form-actions button {
+        width: 100%;
+      }
     }
   `],
 })

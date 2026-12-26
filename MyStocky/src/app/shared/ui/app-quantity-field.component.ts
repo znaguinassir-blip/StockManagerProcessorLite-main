@@ -57,13 +57,45 @@ import { ProductCompositionService } from '../../features/products/services/prod
     </app-smp-field>
   `,
   styles: [`
-    .quantity-row { display:flex; gap:8px; align-items:stretch; }
-    .quantity-input { flex:1; min-width:0; }
-    .quantity-meta { display:grid; gap:2px; margin-top:4px; }
-    .meta-line { font-size:.75rem; font-weight:600; color:var(--smp-text-muted,#94A3B8); }
-    .meta-line.conversion { color:var(--smp-primary,#1D4ED8); }
-    .meta-line.stock { color:var(--smp-text-muted,#94A3B8); }
-    .meta-line.after-op { color:var(--smp-success,#10B981); font-weight:700; }
+    .quantity-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(140px, 0.52fr);
+      gap: var(--smp-space-2);
+      align-items: end;
+    }
+    .quantity-input {
+      width: 100%;
+      min-width: 0;
+      height: var(--smp-density-control-height, 36px);
+      min-height: var(--smp-density-control-height, 36px);
+      border-radius: var(--smp-radius-sm, 8px);
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+    }
+    .quantity-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px 14px;
+      margin-top: 6px;
+      padding: 6px 10px;
+      border-radius: var(--smp-radius-xs, 6px);
+      background: var(--smp-surface-soft);
+      border: 1px solid var(--smp-border-soft);
+    }
+    .meta-line {
+      font-size: var(--smp-text-xs);
+      font-weight: 600;
+      color: var(--smp-muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-line.conversion { color: var(--smp-primary-light, var(--smp-primary)); }
+    .meta-line.stock { color: var(--smp-text-secondary, var(--smp-muted)); }
+    .meta-line.after-op { color: var(--smp-success-text, var(--smp-success)); font-weight: 700; }
+    @media (max-width: 520px) {
+      .quantity-row {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
   `],
 })
 export class AppQuantityFieldComponent implements OnChanges {

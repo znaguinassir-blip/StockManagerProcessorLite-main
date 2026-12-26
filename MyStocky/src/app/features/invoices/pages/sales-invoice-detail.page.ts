@@ -58,7 +58,7 @@ import { ToastService } from '../../../core/services/toast.service';
         </button>
       </ng-container>
       <a smpButton variant="secondary" *ngIf="invoice() && canReturn(invoice())" [routerLink]="['/app/invoices/returns', invoice()?.id]">{{ 'invoices.detail_page.return_btn' | translate }}</a>
-      <a smpButton variant="secondary" *ngIf="isAdmin() && invoice() as current" [routerLink]="['/app/invoices/print', current.id]">{{ 'invoices.detail_page.print_btn' | translate }}</a>
+      <a smpButton variant="secondary" *ngIf="isAdmin() && invoice() as current" [routerLink]="['/app/invoices/documents', current.id]">{{ 'invoices.detail_page.print_btn' | translate }}</a>
       <button smpButton variant="primary" type="button" *ngIf="canDownloadCurrentReceipt()" [loading]="exporting()" (click)="downloadReceipt()">{{ 'invoices.detail_page.receipt_btn' | translate }}</button>
       <button smpButton variant="danger" type="button" *ngIf="invoice() as current" [class.hidden-cancel]="!canCancel(current)" [loading]="cancelling()" (click)="promptCancel(current)">{{ 'invoices.detail_page.cancel_btn' | translate }}</button>
     </app-page-header>
@@ -399,7 +399,7 @@ import { ToastService } from '../../../core/services/toast.service';
           </button>
           <a smpButton variant="primary" *ngIf="isAgent() && canPay(current)" [routerLink]="['/app/invoices/sale/cart']" [queryParams]="{ invoiceId: current.id }">{{ 'invoices.detail_page.pay_btn' | translate }}</a>
           <a smpButton variant="secondary" *ngIf="canReturn(current)" [routerLink]="['/app/invoices/returns', current.id]">{{ 'invoices.detail_page.return_btn' | translate }}</a>
-          <a smpButton variant="secondary" *ngIf="isAdmin()" [routerLink]="['/app/invoices/print', current.id]">{{ 'invoices.detail_page.print_btn' | translate }}</a>
+          <a smpButton variant="secondary" *ngIf="isAdmin()" [routerLink]="['/app/invoices/documents', current.id]">{{ 'invoices.detail_page.print_btn' | translate }}</a>
           <button smpButton variant="primary" type="button" *ngIf="canDownloadReceipt(current)" [loading]="exporting()" (click)="downloadReceipt()">{{ 'invoices.detail_page.receipt_btn_dock' | translate }}</button>
         </div>
       </section>

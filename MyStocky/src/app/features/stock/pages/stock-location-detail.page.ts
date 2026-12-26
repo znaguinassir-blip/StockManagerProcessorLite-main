@@ -17,6 +17,7 @@ import { SkeletonListComponent } from '../../../shared/ui/skeleton-list.componen
 import { SmpFieldComponent } from '../../../shared/ui/smp-field.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { SmpIconComponent } from '../../../shared/ui/smp-icon.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { ConfirmModalComponent } from '../../../shared/ui/confirm-modal.component';
 import { ProductImageService } from '../../products/services/product-image.service';
 import { LocationStore } from '../stores/location.store';
@@ -36,7 +37,7 @@ import { SmpEnumPipe } from '../../../shared/pipes/smp-enum.pipe';
   selector: 'app-stock-location-detail-page',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, KpiCardComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpFieldComponent, SmpButtonComponent, SmpIconComponent, ConfirmModalComponent, TranslatePipe, SmpEnumPipe],
+  imports: [CommonModule, FormsModule, RouterLink, PageHeaderComponent, KpiCardComponent, EmptyStateComponent, ErrorStateComponent, SkeletonListComponent, SmpFieldComponent, SmpButtonComponent, SmpIconComponent, SmpPaginationComponent, ConfirmModalComponent, TranslatePipe, SmpEnumPipe],
   template: `
     <app-page-header
       [eyebrow]="'stock.location_detail.eyebrow' | translate"
@@ -308,10 +309,15 @@ import { SmpEnumPipe } from '../../../shared/pipes/smp-enum.pipe';
             </div>
           </div>
 
-          <div class="pager" *ngIf="!loading() && products().totalPages > 1">
-            <button smpButton variant="secondary" type="button" [disabled]="!products().hasPrevious" (click)="loadProducts(products().page - 1)">{{ 'stock.location_detail.products_prev' | translate }}</button>
-            <button smpButton variant="secondary" type="button" [disabled]="!products().hasNext" (click)="loadProducts(products().page + 1)">{{ 'stock.location_detail.products_next' | translate }}</button>
-          </div>
+          <app-smp-pagination
+            *ngIf="!loading()"
+            [page]="products().page"
+            [totalPages]="products().totalPages"
+            [totalElements]="products().totalElements"
+            [pageSize]="products().pageSize || 20"
+            [loading]="loading()"
+            (pageChange)="loadProducts($event)"
+          />
 
           <ng-template #emptyProducts>
             <app-empty-state *ngIf="!loading()" icon="LOC" [title]="'stock.location_detail.products_empty_title' | translate" [description]="'stock.location_detail.products_empty_desc' | translate" />
@@ -375,10 +381,15 @@ import { SmpEnumPipe } from '../../../shared/pipes/smp-enum.pipe';
             </div>
           </div>
 
-          <div class="pager" *ngIf="!movementsLoading() && locationMovements().totalPages > 1">
-            <button smpButton variant="secondary" type="button" [disabled]="!locationMovements().hasPrevious || movementsLoading()" (click)="loadMovements(locationMovements().page - 1)">{{ 'stock.location_detail.movements_prev' | translate }}</button>
-            <button smpButton variant="secondary" type="button" [disabled]="!locationMovements().hasNext || movementsLoading()" (click)="loadMovements(locationMovements().page + 1)">{{ 'stock.location_detail.movements_next' | translate }}</button>
-          </div>
+          <app-smp-pagination
+            *ngIf="!movementsLoading()"
+            [page]="locationMovements().page"
+            [totalPages]="locationMovements().totalPages"
+            [totalElements]="locationMovements().totalElements"
+            [pageSize]="locationMovements().pageSize || 20"
+            [loading]="movementsLoading()"
+            (pageChange)="loadMovements($event)"
+          />
 
           <ng-template #emptyMovements>
             <app-empty-state icon="AUD" [title]="'stock.location_detail.movements_empty_title' | translate" [description]="'stock.location_detail.movements_empty_desc' | translate" />

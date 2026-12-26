@@ -131,7 +131,7 @@ export class WorkspaceEntreprisePage implements OnInit {
   private readonly cards: ModuleCard[] = [
     { labelKey: 'workspaces.entreprise.nav.sales', descKey: 'workspaces.entreprise.cards.sales', route: '/app/invoices/sale', roles: ['ADMIN', 'AGENT'], tone: 'success' },
     { labelKey: 'workspaces.entreprise.nav.invoices', descKey: 'workspaces.entreprise.cards.invoices', route: '/app/invoices/history', roles: ['ADMIN', 'AGENT'], tone: 'primary' },
-    { labelKey: 'nav.receipts', descKey: 'workspaces.entreprise.cards.receipts', route: '/app/invoices/receipts', roles: ['ADMIN', 'AGENT'], tone: 'slate' },
+    { labelKey: 'workspaces.entreprise.nav.documents', descKey: 'workspaces.entreprise.cards.receipts', route: '/app/invoices/documents', roles: ['ADMIN', 'AGENT'], tone: 'slate' },
     { labelKey: 'nav.invoiceReturns', descKey: 'workspaces.entreprise.cards.returns', route: '/app/invoices/returns', roles: ['ADMIN', 'AGENT'], tone: 'warning' },
     { labelKey: 'workspaces.entreprise.nav.purchases', descKey: 'workspaces.entreprise.cards.purchases', route: '/app/stock/receiving', roles: ['ADMIN'], tone: 'warning' },
     { labelKey: 'workspaces.entreprise.nav.suppliers', descKey: 'workspaces.entreprise.cards.suppliers', route: '/app/admin/suppliers', roles: ['ADMIN'], tone: 'violet' },

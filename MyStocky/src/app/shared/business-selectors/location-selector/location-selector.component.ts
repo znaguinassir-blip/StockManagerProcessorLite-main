@@ -1,5 +1,17 @@
 import { CommonModule } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, EventEmitter, Input, Output, ViewChild, ElementRef, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  ElementRef,
+  EventEmitter,
+  HostListener,
+  Input,
+  Output,
+  ViewChild,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { TranslatePipe } from '@ngx-translate/core';
 import { LocationStore } from '../../../features/stock/stores/location.store';
@@ -13,6 +25,7 @@ import {
   treePathLabel,
   getSearchText,
 } from '../../../features/stock/utils/location-path';
+import { SmpIconComponent } from '../../ui/smp-icon.component';
 
 interface FlatNodeEntry {
   node: LocationTreeNode;
@@ -28,41 +41,78 @@ interface FlatNodeEntry {
   selector: 'app-location-selector',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CommonModule, FormsModule, TranslatePipe],
+  imports: [CommonModule, FormsModule, TranslatePipe, SmpIconComponent],
   template: `
     <div class="ls-root" [class.dropdown-open]="showDropdown" [class.ls-disabled]="disabled">
-      <!-- Closed Pill: Full Canonical Breadcrumb with Icons -->
-      <div class="ls-pill" (click)="!disabled && toggleDropdown()" [class.active]="!!selectedCode"
-           [class.disabled]="disabled"
-           role="combobox" [attr.aria-expanded]="showDropdown" aria-haspopup="listbox"
-           [attr.aria-label]="ariaLabel || ('stock.organization.select_location' | translate)"
-           [attr.aria-activedescendant]="focusedIndex >= 0 ? 'ls-option-' + focusedIndex : null"
-           (keydown)="!disabled && onPillKeydown($event)" [attr.aria-disabled]="disabled" tabindex="0"
-           [attr.title]="fullBreadcrumbLabel()">
+      <!-- Closed Trigger: Full Canonical Breadcrumb with Icons -->
+      <div
+        #triggerPill
+        class="ls-pill"
+        (click)="!disabled && toggleDropdown()"
+        [class.active]="!!selectedCode"
+        [class.open]="showDropdown"
+        [class.disabled]="disabled"
+        role="combobox"
+        [attr.aria-expanded]="showDropdown"
+        aria-haspopup="listbox"
+        [attr.aria-label]="ariaLabel || ('stock.organization.select_location' | translate)"
+        [attr.aria-activedescendant]="focusedIndex >= 0 ? 'ls-option-' + focusedIndex : null"
+        (keydown)="!disabled && onPillKeydown($event)"
+        [attr.aria-disabled]="disabled"
+        tabindex="0"
+        [attr.title]="fullBreadcrumbLabel()">
         <span class="ls-pill-content">
-          <span class="ls-pill-icon" *ngIf="selectedCode">
-            <img *ngIf="activeIconAsset()" [src]="activeIconAsset()!" class="domain-icon domain-icon-sm" alt="" aria-hidden="true" />
-            <span *ngIf="!activeIconAsset()">{{ activeIcon() }}</span>
+          <span class="ls-pill-icon" *ngIf="selectedCode; else placeholderIcon">
+            <img *ngIf="activeIconAsset()" [src]="activeIconAsset()!" class="domain-icon domain-icon-xs" alt="" aria-hidden="true" />
+            <smp-icon *ngIf="!activeIconAsset()" name="map-pin" size="xs" />
           </span>
-          <span class="ls-pill-text">{{ displayLabel() }}</span>
+          <ng-template #placeholderIcon>
+            <span class="ls-pill-icon muted" aria-hidden="true">
+              <smp-icon name="map-pin" size="xs" />
+            </span>
+          </ng-template>
+          <span class="ls-pill-text" [class.placeholder]="!selectedCode">{{ displayLabel() }}</span>
         </span>
-        <span *ngIf="selectedCode" class="ls-clear" (click)="$event.stopPropagation(); clearSelection()">&times;</span>
+        <span class="ls-pill-actions">
+          <button
+            *ngIf="selectedCode"
+            type="button"
+            class="ls-clear"
+            [attr.aria-label]="'common.clear' | translate"
+            (click)="$event.stopPropagation(); clearSelection()">
+            <smp-icon name="x" size="xs" />
+          </button>
+          <span class="ls-chevron" [class.rotated]="showDropdown" aria-hidden="true">
+            <smp-icon name="chevron-down" size="xs" />
+          </span>
+        </span>
       </div>
 
       <!-- Dropdown Panel -->
       <div *ngIf="showDropdown" class="ls-dropdown" (keydown)="onDropdownKeydown($event)">
         <div class="ls-search-box" (click)="$event.stopPropagation()">
+          <span class="ls-search-icon" aria-hidden="true">
+            <smp-icon name="search" size="xs" />
+          </span>
           <input
             #searchInput
             type="text"
             class="ls-search-input"
             [placeholder]="'stock.organization.search_ph' | translate"
             [ngModel]="searchQuery()"
-            (ngModelChange)="searchQuery.set($event)"
+            (ngModelChange)="onSearchChange($event)"
             (keydown)="onSearchKeydown($event)"
             role="searchbox"
             [attr.aria-label]="'stock.organization.search_ph' | translate"
           />
+          <button
+            *ngIf="searchQuery()"
+            type="button"
+            class="ls-search-clear"
+            [attr.aria-label]="'common.clear' | translate"
+            (click)="searchQuery.set(''); searchInput.focus()">
+            <smp-icon name="x" size="xs" />
+          </button>
         </div>
 
         <div *ngIf="loading()" class="ls-loading">{{ 'stock.location.loading' | translate }}</div>
@@ -87,7 +137,7 @@ interface FlatNodeEntry {
               [class.focused]="focusedIndex === i"
               [class.ls-non-selectable]="!isSelectable(entry.node)"
               [class.ls-root-node]="entry.depth === 0"
-              [style.paddingInlineStart.px]="8 + entry.depth * 16"
+              [style.paddingInlineStart.px]="8 + entry.depth * 18"
               [id]="'ls-option-' + i"
               role="option"
               [attr.aria-selected]="selectedCode === entry.node.code"
@@ -97,18 +147,18 @@ interface FlatNodeEntry {
                 type="button"
                 class="ls-toggle-btn"
                 [class.invisible]="!entry.hasChildren"
+                [class.expanded]="expandedIds().has(entry.node.id)"
                 (click)="$event.stopPropagation(); toggleNode(entry.node.id)"
+                [attr.aria-label]="expandedIds().has(entry.node.id) ? 'Collapse' : 'Expand'"
               >
-                <span [class.expanded]="expandedIds().has(entry.node.id)">&#9654;</span>
+                <smp-icon name="chevron-right" size="xs" [rtlFlip]="true" />
               </button>
               <span class="ls-tier-icon">
-                <img *ngIf="getNodeIconAsset(entry.node, entry.depth) as icon" [src]="icon" class="domain-icon domain-icon-sm" alt="" aria-hidden="true" />
-                <span *ngIf="!getNodeIconAsset(entry.node, entry.depth)" aria-hidden="true">{{ getNodeIcon(entry.node, entry.depth) }}</span>
+                <img *ngIf="getNodeIconAsset(entry.node, entry.depth) as icon" [src]="icon" class="domain-icon domain-icon-xs" alt="" aria-hidden="true" />
+                <smp-icon *ngIf="!getNodeIconAsset(entry.node, entry.depth)" [name]="entry.depth === 0 ? 'warehouse' : 'map-pin'" size="xs" />
               </span>
-              <div class="ls-label-wrap">
-                <span class="ls-label">{{ entry.node.label || entry.node.code }}</span>
-              </div>
-              <span class="ls-tier-badge" [attr.data-depth]="entry.depth">
+              <span class="ls-label">{{ entry.node.label || entry.node.code }}</span>
+              <span class="ls-tier-tag" [attr.data-depth]="entry.depth">
                 {{ getTierName(entry.depth) }}
               </span>
               <span class="ls-stock-badge" [class.empty]="getStock(entry.node) === 0" *ngIf="getStock(entry.node) != null">
@@ -134,12 +184,12 @@ interface FlatNodeEntry {
               <div class="ls-search-breadcrumb" [attr.aria-label]="entry.pathLabel">
                 <ng-container *ngFor="let pathNode of entry.pathNodes; let pathIndex = index; let last = last">
                   <img *ngIf="getNodeIconAsset(pathNode, pathIndex) as icon" [src]="icon" class="domain-icon domain-icon-xs" alt="" aria-hidden="true" />
-                  <span *ngIf="!getNodeIconAsset(pathNode, pathIndex)" aria-hidden="true">{{ getNodeIcon(pathNode, pathIndex) }}</span>
+                  <smp-icon *ngIf="!getNodeIconAsset(pathNode, pathIndex)" [name]="pathIndex === 0 ? 'warehouse' : 'map-pin'" size="xs" />
                   <span>{{ pathNode.label || pathNode.code }}</span>
-                  <span *ngIf="!last" aria-hidden="true">›</span>
+                  <smp-icon *ngIf="!last" name="chevron-right" size="xs" [rtlFlip]="true" class="ls-crumb-sep" />
                 </ng-container>
               </div>
-              <span class="ls-tier-badge" [attr.data-depth]="entry.depth">
+              <span class="ls-tier-tag" [attr.data-depth]="entry.depth">
                 {{ getTierName(entry.depth) }}
               </span>
               <span class="ls-stock-badge" [class.empty]="getStock(entry.node) === 0" *ngIf="getStock(entry.node) != null">
@@ -152,55 +202,333 @@ interface FlatNodeEntry {
     </div>
   `,
   styles: [`
-    .ls-root{position:relative;min-width:220px}
-    .ls-root.ls-disabled{pointer-events:none;opacity:.55}
-    .ls-pill{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;border-radius:10px;border:1px solid var(--smp-border);background:var(--smp-surface);cursor:pointer;font-size:.88rem;min-height:36px;transition:all .2s}
-    .ls-pill.disabled{cursor:not-allowed;opacity:.65}
-    .ls-pill:hover{border-color:var(--smp-primary)}
-    .ls-pill.active{border-color:var(--smp-primary);background:var(--smp-primary-soft)}
-    .ls-pill-content{display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .ls-pill-icon{font-size:1rem;flex-shrink:0;display:inline-flex;align-items:center}
-    .ls-pill-text{font-weight:600;color:var(--smp-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .ls-clear{cursor:pointer;color:var(--smp-muted);font-size:1.2rem;line-height:1;padding:0 4px}
-    .ls-clear:hover{color:var(--smp-danger)}
-    .ls-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;z-index:100;background:var(--smp-surface);border:1px solid var(--smp-border);border-radius:12px;padding:6px;box-shadow:0 12px 32px rgba(0,0,0,.15);max-height:360px;display:flex;flex-direction:column;min-width:280px}
-    .ls-search-box{padding:4px 4px 8px 4px;border-bottom:1px solid var(--smp-border-subtle, #f0f0f0)}
-    .ls-search-input{width:100%;padding:6px 10px;border-radius:8px;border:1px solid var(--smp-border);background:var(--smp-bg-subtle, #f8f9fa);font-size:.82rem;outline:none}
-    .ls-search-input:focus{border-color:var(--smp-primary);background:var(--smp-surface)}
-    .ls-tree-container{overflow-y:auto;max-height:290px;padding-top:4px}
-    .ls-loading,.ls-empty,.ls-error{padding:12px;font-size:.82rem;color:var(--smp-muted);text-align:center}
-    .ls-error{display:grid;gap:8px;color:var(--smp-danger);background:var(--smp-danger-soft);border-radius:10px}
-    .ls-retry{justify-self:center;border:none;border-radius:8px;padding:6px 12px;background:var(--smp-surface);color:var(--smp-text);font-weight:700;cursor:pointer}
-    .ls-tree{display:grid;gap:2px}
-    .ls-node{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:8px;cursor:pointer;transition:background .12s}
-    .ls-node:hover,.ls-node.focused{background:var(--smp-surface-soft, #f1f5f9)}
-    .ls-node.selected{background:var(--smp-primary-soft, #eff6ff);border:1px solid var(--smp-primary, #3b82f6)}
-    .ls-root-node{font-weight:700}
-    .ls-non-selectable{opacity:.55;cursor:default}
-    .ls-non-selectable .ls-toggle-btn{cursor:pointer}
-    .ls-toggle-btn{width:16px;height:16px;display:grid;place-items:center;background:none;border:none;cursor:pointer;color:var(--smp-muted);padding:0;flex-shrink:0}
-    .ls-toggle-btn span{display:inline-block;font-size:.55rem;transition:transform .15s}
-    .ls-toggle-btn span.expanded{transform:rotate(90deg)}
-    .ls-toggle-btn.invisible{visibility:hidden}
-    .ls-tier-icon{font-size:1rem;line-height:1;flex-shrink:0;display:inline-flex;align-items:center}
-    .ls-label-wrap{flex:1;overflow:hidden}
-    .ls-label{font-size:.84rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-    .ls-tier-badge{font-size:.62rem;font-weight:700;padding:2px 6px;border-radius:6px;text-transform:uppercase;letter-spacing:.3px;flex-shrink:0}
-    .ls-tier-badge[data-depth="0"]{background:#e0f2fe;color:#0369a1}
-    .ls-tier-badge[data-depth="1"]{background:#dcfce7;color:#15803d}
-    .ls-tier-badge[data-depth="2"]{background:#f3e8ff;color:#7e22ce}
-    .ls-stock-badge{font-size:.68rem;font-weight:700;padding:2px 7px;border-radius:6px;background:#fef3c7;color:#92400e;margin-inline-start:auto;flex-shrink:0;white-space:nowrap}
-    .ls-stock-badge.empty{background:#f1f5f9;color:#64748b}
-    .ls-search-results{display:grid;gap:4px}
-    .ls-search-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;background:var(--smp-bg-subtle, #f8fafc);border:1px solid var(--smp-border);transition:all .12s}
-    .ls-search-item:hover,.ls-search-item.focused{background:var(--smp-primary-soft);border-color:var(--smp-primary)}
-    .ls-search-item.selected{background:var(--smp-primary-soft);border-color:var(--smp-primary);box-shadow:0 0 0 1px var(--smp-primary)}
-    .ls-search-breadcrumb{display:flex;align-items:center;gap:5px;min-width:0;font-size:.82rem;font-weight:600;color:var(--smp-text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    :host { display: block; width: 100%; min-width: 0; }
+    .ls-root { position: relative; width: 100%; min-width: 0; }
+    .ls-root.dropdown-open { z-index: 320; }
+    .ls-root.ls-disabled { pointer-events: none; opacity: 0.55; }
+
+    .ls-pill {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 0 10px 0 12px;
+      border-radius: var(--smp-radius-sm, 8px);
+      border: 1px solid var(--smp-border);
+      background: var(--smp-bg-input, var(--smp-surface));
+      cursor: pointer;
+      font-size: var(--smp-text-base);
+      height: var(--smp-density-control-height, 36px);
+      min-height: var(--smp-density-control-height, 36px);
+      transition: border-color var(--smp-transition-fast), box-shadow var(--smp-transition-fast), background var(--smp-transition-fast);
+    }
+    :host-context(html[dir="rtl"]) .ls-pill {
+      padding: 0 12px 0 10px;
+    }
+    .ls-pill.disabled { cursor: not-allowed; opacity: 0.65; }
+    .ls-pill:hover { border-color: var(--smp-border-strong); }
+    .ls-pill:focus-visible,
+    .ls-pill.open {
+      outline: none;
+      border-color: var(--smp-primary);
+      box-shadow: 0 0 0 3px var(--smp-primary-alpha, var(--smp-primary-soft));
+    }
+    .ls-pill.active {
+      border-color: color-mix(in srgb, var(--smp-primary) 45%, var(--smp-border));
+      background: var(--smp-surface);
+    }
+
+    .ls-pill-content {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+    }
+    .ls-pill-icon {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      color: var(--smp-primary-light, var(--smp-primary));
+    }
+    .ls-pill-icon.muted { color: var(--smp-muted); }
+    .ls-pill-text {
+      font-weight: 600;
+      color: var(--smp-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ls-pill-text.placeholder {
+      color: var(--smp-muted);
+      font-weight: 500;
+    }
+    .ls-pill-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+    .ls-clear {
+      display: grid;
+      place-items: center;
+      width: 22px;
+      height: 22px;
+      border: 0;
+      border-radius: 5px;
+      background: transparent;
+      cursor: pointer;
+      color: var(--smp-muted);
+      padding: 0;
+    }
+    .ls-clear:hover { color: var(--smp-danger); background: var(--smp-danger-soft); }
+    .ls-chevron {
+      display: grid;
+      place-items: center;
+      color: var(--smp-muted);
+      transition: transform 150ms ease;
+    }
+    .ls-chevron.rotated { transform: rotate(180deg); }
+
+    .ls-dropdown {
+      position: absolute;
+      top: calc(100% + 4px);
+      inset-inline: 0;
+      z-index: 320;
+      background: var(--smp-surface-raised, var(--smp-surface));
+      border: 1px solid var(--smp-border-strong, var(--smp-border));
+      border-radius: var(--smp-radius-md, 10px);
+      padding: 6px;
+      box-shadow: var(--smp-shadow-lg, 0 14px 32px rgba(15, 23, 42, 0.14));
+      max-height: 310px;
+      display: flex;
+      flex-direction: column;
+      min-width: min(280px, 100%);
+    }
+
+    .ls-search-box {
+      position: relative;
+      display: flex;
+      align-items: center;
+      padding: 2px 2px 6px 2px;
+      border-bottom: 1px solid var(--smp-border-soft);
+    }
+    .ls-search-icon {
+      position: absolute;
+      inset-inline-start: 10px;
+      display: grid;
+      place-items: center;
+      color: var(--smp-muted);
+      pointer-events: none;
+    }
+    .ls-search-input {
+      width: 100%;
+      height: 34px;
+      padding-block: 0;
+      padding-inline: 30px 28px;
+      border-radius: var(--smp-radius-sm, 8px);
+      border: 1px solid var(--smp-border);
+      background: var(--smp-surface-soft);
+      color: var(--smp-text);
+      font-size: var(--smp-text-sm);
+      outline: none;
+    }
+    .ls-search-input::placeholder { color: var(--smp-muted); }
+    .ls-search-input:focus {
+      border-color: var(--smp-primary);
+      background: var(--smp-bg-input, var(--smp-surface));
+    }
+    .ls-search-clear {
+      position: absolute;
+      inset-inline-end: 8px;
+      display: grid;
+      place-items: center;
+      width: 20px;
+      height: 20px;
+      padding: 0;
+      border: 0;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--smp-muted);
+      cursor: pointer;
+    }
+    .ls-search-clear:hover { color: var(--smp-text); background: var(--smp-surface-hover); }
+
+    .ls-tree-container {
+      overflow-y: auto;
+      max-height: 248px;
+      padding-top: 4px;
+    }
+    .ls-loading, .ls-empty, .ls-error {
+      padding: 12px;
+      font-size: var(--smp-text-sm);
+      color: var(--smp-muted);
+      text-align: center;
+    }
+    .ls-error {
+      display: grid;
+      gap: 8px;
+      color: var(--smp-danger);
+      background: var(--smp-danger-soft);
+      border-radius: var(--smp-radius-sm, 8px);
+    }
+    .ls-retry {
+      justify-self: center;
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-xs, 6px);
+      padding: 5px 12px;
+      background: var(--smp-surface);
+      color: var(--smp-text);
+      font-weight: 600;
+      font-size: var(--smp-text-xs);
+      cursor: pointer;
+    }
+
+    .ls-tree { display: grid; gap: 2px; }
+    .ls-node {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 4px 8px;
+      border-radius: var(--smp-radius-xs, 6px);
+      border: 1px solid transparent;
+      cursor: pointer;
+      color: var(--smp-text);
+      transition: background var(--smp-transition-fast), border-color var(--smp-transition-fast);
+    }
+    .ls-node:hover,
+    .ls-node.focused { background: var(--smp-surface-hover, var(--smp-surface-soft)); }
+    .ls-node.selected {
+      background: var(--smp-primary-soft);
+      border-color: color-mix(in srgb, var(--smp-primary) 45%, var(--smp-border));
+    }
+    .ls-root-node { font-weight: 700; }
+    .ls-non-selectable { opacity: 0.65; cursor: default; }
+    .ls-non-selectable .ls-toggle-btn { cursor: pointer; }
+
+    .ls-toggle-btn {
+      width: 20px;
+      height: 20px;
+      display: grid;
+      place-items: center;
+      background: none;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--smp-muted);
+      padding: 0;
+      flex-shrink: 0;
+      transition: transform 140ms ease, background var(--smp-transition-fast);
+    }
+    .ls-toggle-btn:hover { background: var(--smp-surface-soft); color: var(--smp-text); }
+    .ls-toggle-btn.expanded { transform: rotate(90deg); }
+    :host-context(html[dir="rtl"]) .ls-toggle-btn.expanded { transform: rotate(-90deg); }
+    .ls-toggle-btn.invisible { visibility: hidden; }
+
+    .ls-tier-icon {
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      color: var(--smp-muted);
+    }
+    .ls-label {
+      flex: 1;
+      min-width: 0;
+      font-size: var(--smp-text-sm);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .ls-tier-tag {
+      font-size: 0.62rem;
+      font-weight: 650;
+      padding: 2px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      flex-shrink: 0;
+      background: var(--smp-surface-soft);
+      color: var(--smp-muted);
+      border: 1px solid var(--smp-border-soft);
+    }
+    .ls-tier-tag[data-depth="0"] {
+      background: var(--smp-info-soft);
+      color: var(--smp-info-text, var(--smp-info));
+      border-color: transparent;
+    }
+    .ls-tier-tag[data-depth="1"] {
+      background: var(--smp-success-soft);
+      color: var(--smp-success-text, var(--smp-success));
+      border-color: transparent;
+    }
+    .ls-tier-tag[data-depth="2"] {
+      background: var(--smp-violet-soft);
+      color: var(--smp-violet);
+      border-color: transparent;
+    }
+
+    .ls-stock-badge {
+      font-size: 0.7rem;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: var(--smp-warning-soft);
+      color: var(--smp-warning-text, var(--smp-warning));
+      flex-shrink: 0;
+      white-space: nowrap;
+    }
+    .ls-stock-badge.empty {
+      background: var(--smp-muted-soft, var(--smp-surface-soft));
+      color: var(--smp-muted);
+    }
+
+    .ls-search-results { display: grid; gap: 3px; }
+    .ls-search-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      min-height: 38px;
+      padding: 6px 10px;
+      border-radius: var(--smp-radius-xs, 6px);
+      cursor: pointer;
+      background: var(--smp-surface);
+      border: 1px solid var(--smp-border-soft);
+      transition: background var(--smp-transition-fast), border-color var(--smp-transition-fast);
+    }
+    .ls-search-item:hover,
+    .ls-search-item.focused {
+      background: var(--smp-surface-hover, var(--smp-surface-soft));
+      border-color: var(--smp-border-strong);
+    }
+    .ls-search-item.selected {
+      background: var(--smp-primary-soft);
+      border-color: var(--smp-primary);
+    }
+    .ls-search-breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      flex: 1;
+      font-size: var(--smp-text-sm);
+      font-weight: 600;
+      color: var(--smp-text);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .ls-crumb-sep { color: var(--smp-muted); flex-shrink: 0; }
   `],
 })
 export class LocationSelectorComponent {
+  private readonly hostRef = inject(ElementRef<HTMLElement>);
   private readonly locationStore = inject(LocationStore);
   @ViewChild('searchInput') private readonly searchInput?: ElementRef<HTMLInputElement>;
+  @ViewChild('triggerPill') private readonly triggerPill?: ElementRef<HTMLElement>;
 
   private readonly _selectedCode = signal<string | null | undefined>(null);
 
@@ -239,6 +567,15 @@ export class LocationSelectorComponent {
 
   showDropdown = false;
   focusedIndex = -1;
+
+  @HostListener('document:click', ['$event'])
+  onDocumentClick(event: MouseEvent): void {
+    if (!this.showDropdown) return;
+    const target = event.target as Node | null;
+    if (target && !this.hostRef.nativeElement.contains(target)) {
+      this.closeDropdown(false);
+    }
+  }
 
   readonly isSearchActive = computed(() => !!this.searchQuery().trim());
 
@@ -335,7 +672,7 @@ export class LocationSelectorComponent {
       const target = path[path.length - 1];
       return getLocationIcon(target.type, path.length - 1);
     }
-    return '📍';
+    return '';
   });
 
   readonly activeIconAsset = computed(() => {
@@ -379,6 +716,11 @@ export class LocationSelectorComponent {
     this.loadTree();
   }
 
+  onSearchChange(value: string): void {
+    this.searchQuery.set(value);
+    this.focusedIndex = -1;
+  }
+
   private filterTree(nodes: LocationTreeNode[]): LocationTreeNode[] {
     const exclude = new Set(this.excludeCodes.map((code) => String(code || '').trim()).filter(Boolean));
     const filterNode = (node: LocationTreeNode): LocationTreeNode | null => {
@@ -413,24 +755,33 @@ export class LocationSelectorComponent {
   }
 
   toggleDropdown(): void {
-    this.showDropdown = !this.showDropdown;
     if (this.showDropdown) {
-      this.searchQuery.set('');
-      this.focusedIndex = -1;
-      setTimeout(() => this.searchInput?.nativeElement.focus());
-      if (!this.tree().length) {
-        this.loadTree();
-      } else {
-        this.expandRoots();
-      }
+      this.closeDropdown(false);
+      return;
+    }
+    this.showDropdown = true;
+    this.searchQuery.set('');
+    this.focusedIndex = -1;
+    setTimeout(() => this.searchInput?.nativeElement.focus());
+    if (!this.tree().length) {
+      this.loadTree();
+    } else {
+      this.expandRoots();
+    }
+  }
+
+  private closeDropdown(returnFocus: boolean): void {
+    this.showDropdown = false;
+    this.focusedIndex = -1;
+    if (returnFocus) {
+      this.triggerPill?.nativeElement.focus();
     }
   }
 
   selectLocation(node: LocationTreeNode): void {
     this.selectedCode = node.code;
     this.selectedLabel = node.label || node.code;
-    this.showDropdown = false;
-    this.focusedIndex = -1;
+    this.closeDropdown(true);
     this.locationSelected.emit({ code: node.code, label: node.label || node.code });
   }
 
@@ -453,14 +804,14 @@ export class LocationSelectorComponent {
       this.toggleDropdown();
     } else if (event.key === 'Escape' && this.showDropdown) {
       event.preventDefault();
-      this.showDropdown = false;
+      this.closeDropdown(true);
     }
   }
 
   onDropdownKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape') {
       event.preventDefault();
-      this.showDropdown = false;
+      this.closeDropdown(true);
     }
   }
 
@@ -490,14 +841,14 @@ export class LocationSelectorComponent {
         break;
       case 'Escape':
         event.preventDefault();
-        this.showDropdown = false;
+        this.closeDropdown(true);
         break;
     }
   }
 
   private scrollOptionIntoView(): void {
     if (this.focusedIndex < 0) return;
-    const el = document.getElementById(`ls-option-${this.focusedIndex}`);
+    const el = this.hostRef.nativeElement.querySelector(`#ls-option-${this.focusedIndex}`) as HTMLElement | null;
     el?.scrollIntoView({ block: 'nearest' });
   }
 

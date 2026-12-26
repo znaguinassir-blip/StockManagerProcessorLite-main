@@ -20,6 +20,7 @@ import {
 import { PageHeaderComponent } from '../../../shared/ui/page-header.component';
 import { SmpButtonComponent } from '../../../shared/ui/smp-button.component';
 import { SmpIconComponent } from '../../../shared/ui/smp-icon.component';
+import { SmpPaginationComponent } from '../../../shared/ui/smp-pagination.component';
 import { StatusBadgeComponent, StatusTone } from '../../../shared/ui/status-badge.component';
 import { filterHistoryRecords, paginateItems } from '../utils/export-engine';
 
@@ -36,6 +37,7 @@ import { filterHistoryRecords, paginateItems } from '../utils/export-engine';
     PageHeaderComponent,
     SmpButtonComponent,
     SmpIconComponent,
+    SmpPaginationComponent,
     StatusBadgeComponent,
   ],
   template: `
@@ -256,31 +258,17 @@ import { filterHistoryRecords, paginateItems } from '../utils/export-engine';
         </div>
 
         <!-- Pagination -->
-        <footer class="pager" *ngIf="!loading() && !loadError() && paged().totalPages > 1">
-          <span class="tabular muted">{{ 'workspaces.dataExchange.historyHub.page_info' | translate: { page: paged().page, totalPages: paged().totalPages, total: paged().total } }}</span>
-          <div class="pager-btns">
-            <button
-              smpButton
-              variant="secondary"
-              size="sm"
-              type="button"
-              [disabled]="paged().page <= 1"
-              (click)="page.set(paged().page - 1)"
-            >
-              <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
-            </button>
-            <button
-              smpButton
-              variant="secondary"
-              size="sm"
-              type="button"
-              [disabled]="paged().page >= paged().totalPages"
-              (click)="page.set(paged().page + 1)"
-            >
-              <smp-icon name="arrow-right" size="xs" [rtlFlip]="true" />
-            </button>
-          </div>
-        </footer>
+        <app-smp-pagination
+          *ngIf="!loading() && !loadError()"
+          [page]="page() - 1"
+          [totalPages]="paged().totalPages"
+          [totalElements]="paged().total"
+          [pageSize]="pageSize()"
+          [pageSizeOptions]="[10, 20, 50, 100]"
+          [loading]="loading()"
+          (pageChange)="page.set($event + 1)"
+          (pageSizeChange)="pageSize.set($event); page.set(1)"
+        />
       </section>
     </div>
   `,
@@ -425,7 +413,7 @@ export class DataHistoryPage implements OnInit {
   readonly statusFilter = signal('ALL');
   readonly entityFilter = signal('ALL');
   readonly page = signal(1);
-  readonly pageSize = 20;
+  readonly pageSize = signal(20);
 
   readonly kpis = computed(() => {
     const all = this.records();
@@ -450,7 +438,7 @@ export class DataHistoryPage implements OnInit {
   );
 
   readonly paged = computed(() =>
-    paginateItems(this.filteredRecords(), this.page(), this.pageSize),
+    paginateItems(this.filteredRecords(), this.page(), this.pageSize()),
   );
 
   readonly hasActiveFilters = computed(

@@ -28,6 +28,7 @@ import { AppFormActionsComponent } from '../../../../shared/ui/app-form-actions.
 import { AppValidationSummaryComponent } from '../../../../shared/ui/app-validation-summary.component';
 import { SmpFieldComponent } from '../../../../shared/ui/smp-field.component';
 import { SmpButtonComponent } from '../../../../shared/ui/smp-button.component';
+import { SmpIconComponent } from '../../../../shared/ui/smp-icon.component';
 import { StockResumeComponent } from '../../components/stock-resume/stock-resume.component';
 import { StockMovementStore } from '../../stores/stock-movement.store';
 import { LocationStore } from '../../stores/location.store';
@@ -64,6 +65,7 @@ const ADJUSTMENT_MOTIFS = [
     AppValidationSummaryComponent,
     SmpFieldComponent,
     SmpButtonComponent,
+    SmpIconComponent,
     StockResumeComponent,
   ],
   template: `
@@ -72,11 +74,21 @@ const ADJUSTMENT_MOTIFS = [
       [title]="'stock_adjustment.title' | translate"
       [description]="'stock_adjustment.description' | translate"
     >
-      <a class="smp-action-secondary smp-action-sm" routerLink="/app/stock/audit">
-        {{ 'stock_adjustment.open_audit' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/entry">
+        <smp-icon name="package-plus" size="xs" />
+        <span>{{ 'stock.movement.entry.title_entry' | translate }}</span>
       </a>
-      <a class="smp-action-ghost smp-action-sm" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
-        {{ 'stock_adjustment.back_to_product' | translate }}
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/exit">
+        <smp-icon name="package-minus" size="xs" />
+        <span>{{ 'stock.movement.exit.title' | translate }}</span>
+      </a>
+      <a smpButton variant="secondary" size="sm" routerLink="/app/stock/audit">
+        <smp-icon name="history" size="xs" />
+        <span>{{ 'stock_adjustment.open_audit' | translate }}</span>
+      </a>
+      <a smpButton variant="secondary" size="sm" *ngIf="productId()" [routerLink]="['/app/products', productId()]">
+        <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+        <span>{{ 'stock_adjustment.back_to_product' | translate }}</span>
       </a>
     </app-page-header>
 
@@ -102,259 +114,346 @@ const ADJUSTMENT_MOTIFS = [
 
     <ng-container *ngIf="!loading() && product() as p">
       <section class="workflow-layout">
-        <form (ngSubmit)="submit($event)" novalidate>
-          <nav class="wizard-progress" [attr.aria-label]="'common.progress' | translate">
-            <p>{{ 'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length } }}</p>
-            <ol class="wizard-steps">
-              @for (step of wizardSteps; track step; let i = $index) {
-                <li
-                  [class.active]="currentStep() === i"
-                  [class.completed]="currentStep() > i"
-                  [attr.aria-current]="currentStep() === i ? 'step' : null"
+        <div class="workflow-grid">
+          <form class="workflow-main" (ngSubmit)="submit($event)" novalidate>
+            <nav class="wizard-progress" [attr.aria-label]="'common.progress' | translate">
+              <div class="wizard-progress-head">
+                <p>{{ 'common.step_of' | translate: { current: currentStep() + 1, total: wizardSteps.length } }}</p>
+              </div>
+              <ol class="wizard-steps">
+                @for (step of wizardSteps; track step; let i = $index) {
+                  <li
+                    [class.active]="currentStep() === i"
+                    [class.completed]="currentStep() > i"
+                    [attr.aria-current]="currentStep() === i ? 'step' : null"
+                  >
+                    <span class="wizard-marker">
+                      <smp-icon *ngIf="currentStep() > i" name="check" size="xs" />
+                      <ng-container *ngIf="currentStep() <= i">{{ i + 1 }}</ng-container>
+                    </span>
+                    <span>{{ step | translate }}</span>
+                  </li>
+                }
+              </ol>
+              <div class="wizard-meter" role="progressbar"
+                [attr.aria-valuemin]="1"
+                [attr.aria-valuemax]="wizardSteps.length"
+                [attr.aria-valuenow]="currentStep() + 1">
+                <span [style.width.%]="((currentStep() + 1) / wizardSteps.length) * 100"></span>
+              </div>
+            </nav>
+
+            <p class="wizard-error" role="alert" *ngIf="wizardError()">
+              <smp-icon name="alert-triangle" size="xs" />
+              <span>{{ wizardError() }}</span>
+            </p>
+
+            <!-- Step 1: Product, Theoretical Stock & Location -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 0">
+              <div class="step-heading">
+                <span class="step-index">1</span>
+                <div>
+                  <h2 tabindex="-1">{{ 'stock_adjustment.step_target' | translate }}</h2>
+                  <p>{{ 'stock_adjustment.step_target_desc' | translate }}</p>
+                </div>
+              </div>
+
+              <div class="op-context-grid">
+                <div class="product-context-card">
+                  <div class="product-context">
+                    <strong>{{ p.designation }}</strong>
+                    <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
+                  </div>
+                  <button smpButton variant="outline" size="sm" type="button" (click)="changeProduct()">
+                    <smp-icon name="refresh-cw" size="xs" />
+                    <span>{{ 'stock_adjustment.change_product' | translate }}</span>
+                  </button>
+                </div>
+
+                <div class="stock-current">
+                  <span class="stock-current-label">{{ 'stock_adjustment.theoretical_stock' | translate }}</span>
+                  <span class="stock-big">{{ theoreticalDisplay() }} <span class="stock-unit">{{ selectedUnitLabel() }}</span></span>
+                  <small class="smp-hint" *ngIf="selectedLocation()">{{ selectedLocationLabel() }}</small>
+                </div>
+              </div>
+
+              <div class="step-section">
+                <app-empty-state
+                  *ngIf="locations().length === 0"
+                  icon="LOC"
+                  [title]="'stock.movement.entry.no_location_title' | translate"
+                  [description]="'stock.movement.entry.no_location_desc' | translate"
                 >
-                  <span class="wizard-marker">{{ i + 1 }}</span>
-                  <span>{{ step | translate }}</span>
-                </li>
-              }
-            </ol>
-            <div class="wizard-meter" role="progressbar"
-              [attr.aria-valuemin]="1"
-              [attr.aria-valuemax]="wizardSteps.length"
-              [attr.aria-valuenow]="currentStep() + 1">
-              <span [style.width.%]="((currentStep() + 1) / wizardSteps.length) * 100"></span>
-            </div>
-          </nav>
+                  <a smpButton variant="secondary" size="sm" routerLink="/app/stock/locations">
+                    <smp-icon name="warehouse" size="xs" />
+                    <span>{{ 'stock.movement.entry.create_location' | translate }}</span>
+                  </a>
+                </app-empty-state>
 
-          <p class="wizard-error" role="alert" *ngIf="wizardError()">{{ wizardError() }}</p>
-
-          <!-- Step 1: Product & Location -->
-          <article class="workflow-step smp-card" *ngIf="currentStep() === 0">
-            <div class="step-heading">
-              <span class="step-index">1</span>
-              <div>
-                <h2 tabindex="-1">{{ 'stock_adjustment.step_target' | translate }}</h2>
-                <p>{{ 'stock_adjustment.step_target_desc' | translate }}</p>
+                <app-smp-field
+                  *ngIf="locations().length > 0"
+                  [label]="'stock_adjustment.location' | translate"
+                  [required]="true"
+                  [error]="fieldErrors()['location'] || null"
+                >
+                  <app-location-selector
+                    [selectedCode]="selectedLocation()"
+                    [selectedLabel]="selectedLocationLabel()"
+                    [placeholder]="'stock_adjustment.select_location' | translate"
+                    [stockMap]="stockMap()"
+                    (locationSelected)="onLocationChange($event.code)"
+                  />
+                </app-smp-field>
               </div>
-            </div>
+            </article>
 
-            <div class="product-context-row">
-              <div class="product-context">
-                <strong>{{ p.designation }}</strong>
-                <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
+            <!-- Step 2: Corrected quantity, discrepancy & mandatory justification -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 1">
+              <div class="step-heading">
+                <span class="step-index">2</span>
+                <div>
+                  <h2 tabindex="-1">{{ 'stock_adjustment.step_correction' | translate }}</h2>
+                  <p>{{ 'stock_adjustment.step_correction_desc' | translate }}</p>
+                </div>
               </div>
-              <button smpButton variant="outline" size="sm" type="button" (click)="changeProduct()">
-                {{ 'stock_adjustment.change_product' | translate }}
+
+              <div class="adj-compare-grid">
+                <div class="adj-metric">
+                  <span>{{ 'stock_adjustment.theoretical_stock' | translate }}</span>
+                  <strong>{{ theoreticalDisplay() }} <small>{{ selectedUnitLabel() }}</small></strong>
+                </div>
+                <div class="adj-metric" [class.positive]="discrepancy() > 0" [class.negative]="discrepancy() < 0" [class.neutral]="discrepancy() === 0">
+                  <span>{{ 'stock_adjustment.discrepancy' | translate }}</span>
+                  <strong>{{ discrepancy() > 0 ? '+' : '' }}{{ formatQuantity(discrepancy()) }} <small>{{ selectedUnitLabel() }}</small></strong>
+                </div>
+                <div class="adj-metric projected">
+                  <span>{{ 'stock.movement.resume.after' | translate }}</span>
+                  <strong>{{ formatQuantity(correctedQuantity()) }} <small>{{ selectedUnitLabel() }}</small></strong>
+                </div>
+              </div>
+
+              <app-quantity-field
+                [product]="p"
+                [quantity]="correctedQuantity()"
+                [unit]="selectedUnit()"
+                [label]="'stock_adjustment.corrected_quantity' | translate"
+                [required]="true"
+                [error]="fieldErrors()['quantity'] || null"
+                [uid]="'adjustment'"
+                (quantityChange)="onCorrectedQuantityChange($event)"
+                (unitChange)="onUnitChange($event)"
+              />
+
+              <small class="smp-hint" *ngIf="conversionPreview()">{{ conversionPreview() }}</small>
+              <small class="smp-hint error-text" role="alert" *ngIf="unitConversionUnavailable()">
+                {{ 'products.unit_config.conversion_unavailable' | translate }}
+              </small>
+
+              <div class="step-section">
+                <div class="form-row">
+                  <app-smp-field
+                    class="form-group"
+                    [label]="'stock_adjustment.motif' | translate"
+                    [required]="true"
+                    [error]="fieldErrors()['motif'] || null"
+                    errorId="adj-motif-error"
+                  >
+                    <select
+                      class="smp-input"
+                      name="adjMotif"
+                      [ngModel]="motif()"
+                      (ngModelChange)="onMotifChange($event)"
+                      [attr.aria-invalid]="!!fieldErrors()['motif']"
+                      [attr.aria-describedby]="fieldErrors()['motif'] ? 'adj-motif-error' : null"
+                    >
+                      <option value="">{{ 'stock_adjustment.select_motif' | translate }}</option>
+                      @for (m of motifs; track m) {
+                        <option [value]="m">{{ ('stock_adjustment.motif_' + m.toLowerCase()) | translate }}</option>
+                      }
+                    </select>
+                  </app-smp-field>
+
+                  <app-smp-field
+                    class="form-group"
+                    [label]="'stock_adjustment.reference' | translate"
+                  >
+                    <input
+                      class="smp-input"
+                      name="adjReference"
+                      [ngModel]="referenceNumber()"
+                      (ngModelChange)="referenceNumber.set($event)"
+                      [placeholder]="'stock_adjustment.reference_ph' | translate"
+                    />
+                  </app-smp-field>
+                </div>
+
+                <app-smp-field
+                  [label]="'stock_adjustment.justification' | translate"
+                  [required]="true"
+                  [error]="fieldErrors()['justification'] || null"
+                  errorId="adj-justification-error"
+                >
+                  <textarea
+                    class="smp-input adj-textarea"
+                    name="adjJustification"
+                    rows="3"
+                    [ngModel]="justification()"
+                    (ngModelChange)="onJustificationChange($event)"
+                    [placeholder]="'stock_adjustment.justification_ph' | translate"
+                    [attr.aria-invalid]="!!fieldErrors()['justification']"
+                    [attr.aria-describedby]="fieldErrors()['justification'] ? 'adj-justification-error' : null"
+                  ></textarea>
+                </app-smp-field>
+              </div>
+            </article>
+
+            <!-- Step 3: Review & confirm -->
+            <article class="workflow-step smp-card" *ngIf="currentStep() === 2">
+              <div class="wizard-review-head">
+                <div class="step-heading">
+                  <span class="step-index">3</span>
+                  <div>
+                    <h2 tabindex="-1">{{ 'stock_adjustment.step_review' | translate }}</h2>
+                    <p>{{ 'stock_adjustment.step_review_desc' | translate }}</p>
+                  </div>
+                </div>
+                <button smpButton variant="secondary" size="sm" type="button" class="wizard-review-back" (click)="previousStep()">
+                  <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+                  <span>{{ 'common.previous' | translate }}</span>
+                </button>
+              </div>
+
+              <app-validation-summary [errors]="globalErrors()" />
+
+              <p class="confirm-sentence">{{ confirmSentence() }}</p>
+
+              <app-stock-resume
+                [beforeQty]="theoreticalQty()"
+                [variationQty]="discrepancy()"
+                [afterQty]="correctedQuantity()"
+                [unit]="selectedUnitLabel()"
+                tone="orange"
+              />
+
+              <dl class="summary-grid">
+                <div>
+                  <dt>{{ 'stock_adjustment.location' | translate }}</dt>
+                  <dd>{{ selectedLocationLabel() }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'stock_adjustment.motif' | translate }}</dt>
+                  <dd>{{ motif() ? (('stock_adjustment.motif_' + motif().toLowerCase()) | translate) : '—' }}</dd>
+                </div>
+                <div *ngIf="referenceNumber().trim()">
+                  <dt>{{ 'stock_adjustment.reference' | translate }}</dt>
+                  <dd>{{ referenceNumber().trim() }}</dd>
+                </div>
+                <div>
+                  <dt>{{ 'stock_adjustment.justification' | translate }}</dt>
+                  <dd>{{ justification().trim() }}</dd>
+                </div>
+                <div *ngIf="conversionPreview()">
+                  <dt>{{ 'stock_adjustment.conversion_label' | translate }}</dt>
+                  <dd>{{ conversionPreview() }}</dd>
+                </div>
+              </dl>
+
+              <app-form-actions
+                [cancelLabel]="'common.cancel' | translate"
+                [submitLabel]="'stock_adjustment.submit_btn' | translate"
+                [disabled]="!canSubmit()"
+                [loading]="submitting()"
+                submitVariant="warning"
+                (cancel)="onCancel()"
+              />
+            </article>
+
+            <div class="wizard-navigation" *ngIf="currentStep() < 2">
+              <button smpButton variant="secondary" type="button" *ngIf="currentStep() > 0" (click)="previousStep()">
+                <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
+                <span>{{ 'common.previous' | translate }}</span>
+              </button>
+              <span class="wizard-navigation-spacer"></span>
+              <button smpButton variant="primary" type="button" [disabled]="submitting()" (click)="nextStep()">
+                <span>{{ 'common.next' | translate }}</span>
+                <smp-icon name="arrow-right" size="xs" [rtlFlip]="true" />
               </button>
             </div>
+          </form>
 
-            <div class="stock-current">
-              <span class="smp-pill">{{ 'stock_adjustment.theoretical_stock' | translate }}</span>
-              <span class="stock-big">{{ theoreticalDisplay() }} {{ selectedUnitLabel() }}</span>
-              <small class="smp-hint" *ngIf="selectedLocation()">{{ selectedLocationLabel() }}</small>
+          <!-- Persistent Live Operational Summary Aside -->
+          <aside class="workflow-aside" [attr.aria-label]="'stock.movement.resume.pill' | translate">
+            <div class="aside-header">
+              <div class="aside-title-group">
+                <span class="aside-icon" aria-hidden="true">
+                  <smp-icon name="sliders-horizontal" size="xs" />
+                </span>
+                <h3>{{ 'stock.movement.resume.pill' | translate }}</h3>
+              </div>
+              <span class="aside-step-tag">{{ currentStep() + 1 }} / {{ wizardSteps.length }}</span>
             </div>
 
-            <app-empty-state
-              *ngIf="locations().length === 0"
-              icon="LOC"
-              [title]="'stock.movement.entry.no_location_title' | translate"
-              [description]="'stock.movement.entry.no_location_desc' | translate"
-            >
-              <a class="smp-action-secondary smp-action-sm" routerLink="/app/stock/locations">
-                {{ 'stock.movement.entry.create_location' | translate }}
-              </a>
-            </app-empty-state>
-
-            <app-smp-field
-              *ngIf="locations().length > 0"
-              [label]="'stock_adjustment.location' | translate"
-              [required]="true"
-              [error]="fieldErrors()['location'] || null"
-            >
-              <app-location-selector
-                [selectedCode]="selectedLocation()"
-                [selectedLabel]="selectedLocationLabel()"
-                [placeholder]="'stock_adjustment.select_location' | translate"
-                [stockMap]="stockMap()"
-                (locationSelected)="onLocationChange($event.code)"
-              />
-            </app-smp-field>
-          </article>
-
-          <!-- Step 2: Corrected quantity, discrepancy & mandatory justification -->
-          <article class="workflow-step smp-card" *ngIf="currentStep() === 1">
-            <div class="step-heading">
-              <span class="step-index">2</span>
-              <div>
-                <h2 tabindex="-1">{{ 'stock_adjustment.step_correction' | translate }}</h2>
-                <p>{{ 'stock_adjustment.step_correction_desc' | translate }}</p>
-              </div>
+            <div class="aside-product">
+              <strong>{{ p.designation }}</strong>
+              <span>{{ 'products.detail.sku_label' | translate }}: {{ p.reference || ('products.detail.not_provided' | translate) }}</span>
             </div>
 
-            <div class="adj-compare-grid">
-              <div class="adj-metric">
-                <span>{{ 'stock_adjustment.theoretical_stock' | translate }}</span>
-                <strong>{{ theoreticalDisplay() }} {{ selectedUnitLabel() }}</strong>
+            <dl class="aside-metrics">
+              <div class="aside-metric-row">
+                <dt>{{ 'stock_adjustment.theoretical_stock' | translate }}</dt>
+                <dd>{{ theoreticalDisplay() }} {{ selectedUnitLabel() }}</dd>
               </div>
-              <div class="adj-metric" [class.positive]="discrepancy() > 0" [class.negative]="discrepancy() < 0" [class.neutral]="discrepancy() === 0">
-                <span>{{ 'stock_adjustment.discrepancy' | translate }}</span>
-                <strong>{{ discrepancy() > 0 ? '+' : '' }}{{ formatQuantity(discrepancy()) }} {{ selectedUnitLabel() }}</strong>
-              </div>
-            </div>
-
-            <app-quantity-field
-              [product]="p"
-              [quantity]="correctedQuantity()"
-              [unit]="selectedUnit()"
-              [label]="'stock_adjustment.corrected_quantity' | translate"
-              [required]="true"
-              [error]="fieldErrors()['quantity'] || null"
-              [uid]="'adjustment'"
-              (quantityChange)="onCorrectedQuantityChange($event)"
-              (unitChange)="onUnitChange($event)"
-            />
-
-            <small class="smp-hint" *ngIf="conversionPreview()">{{ conversionPreview() }}</small>
-            <small class="smp-hint error-text" role="alert" *ngIf="unitConversionUnavailable()">
-              {{ 'products.unit_config.conversion_unavailable' | translate }}
-            </small>
-
-            <div class="form-row">
-              <app-smp-field
-                class="form-group"
-                [label]="'stock_adjustment.motif' | translate"
-                [required]="true"
-                [error]="fieldErrors()['motif'] || null"
-                errorId="adj-motif-error"
-              >
-                <select
-                  class="smp-input"
-                  name="adjMotif"
-                  [ngModel]="motif()"
-                  (ngModelChange)="onMotifChange($event)"
-                  [attr.aria-invalid]="!!fieldErrors()['motif']"
-                  [attr.aria-describedby]="fieldErrors()['motif'] ? 'adj-motif-error' : null"
-                >
-                  <option value="">{{ 'stock_adjustment.select_motif' | translate }}</option>
-                  @for (m of motifs; track m) {
-                    <option [value]="m">{{ ('stock_adjustment.motif_' + m.toLowerCase()) | translate }}</option>
-                  }
-                </select>
-              </app-smp-field>
-
-              <app-smp-field
-                class="form-group"
-                [label]="'stock_adjustment.reference' | translate"
-              >
-                <input
-                  class="smp-input"
-                  name="adjReference"
-                  [ngModel]="referenceNumber()"
-                  (ngModelChange)="referenceNumber.set($event)"
-                  [placeholder]="'stock_adjustment.reference_ph' | translate"
-                />
-              </app-smp-field>
-            </div>
-
-            <app-smp-field
-              [label]="'stock_adjustment.justification' | translate"
-              [required]="true"
-              [error]="fieldErrors()['justification'] || null"
-              errorId="adj-justification-error"
-            >
-              <textarea
-                class="smp-input adj-textarea"
-                name="adjJustification"
-                rows="3"
-                [ngModel]="justification()"
-                (ngModelChange)="onJustificationChange($event)"
-                [placeholder]="'stock_adjustment.justification_ph' | translate"
-                [attr.aria-invalid]="!!fieldErrors()['justification']"
-                [attr.aria-describedby]="fieldErrors()['justification'] ? 'adj-justification-error' : null"
-              ></textarea>
-            </app-smp-field>
-          </article>
-
-          <!-- Step 3: Review & confirm -->
-          <article class="workflow-step smp-card" *ngIf="currentStep() === 2">
-            <div class="step-heading">
-              <span class="step-index">3</span>
-              <div>
-                <h2 tabindex="-1">{{ 'stock_adjustment.step_review' | translate }}</h2>
-                <p>{{ 'stock_adjustment.step_review_desc' | translate }}</p>
-              </div>
-            </div>
-
-            <button smpButton variant="secondary" size="sm" type="button" class="wizard-review-back" (click)="previousStep()">
-              {{ 'common.previous' | translate }}
-            </button>
-
-            <app-validation-summary [errors]="globalErrors()" />
-
-            <app-stock-resume
-              [beforeQty]="theoreticalQty()"
-              [variationQty]="discrepancy()"
-              [afterQty]="correctedQuantity()"
-              [unit]="selectedUnitLabel()"
-              tone="orange"
-            />
-
-            <dl class="summary-grid">
-              <div>
-                <dt>{{ 'stock_adjustment.location' | translate }}</dt>
-                <dd>{{ selectedLocationLabel() }}</dd>
-              </div>
-              <div>
-                <dt>{{ 'stock_adjustment.motif' | translate }}</dt>
-                <dd>{{ motif() ? (('stock_adjustment.motif_' + motif().toLowerCase()) | translate) : '—' }}</dd>
-              </div>
-              <div *ngIf="referenceNumber().trim()">
-                <dt>{{ 'stock_adjustment.reference' | translate }}</dt>
-                <dd>{{ referenceNumber().trim() }}</dd>
-              </div>
-              <div>
-                <dt>{{ 'stock_adjustment.justification' | translate }}</dt>
-                <dd>{{ justification().trim() }}</dd>
-              </div>
-              <div *ngIf="conversionPreview()">
-                <dt>{{ 'stock_adjustment.conversion_label' | translate }}</dt>
-                <dd>{{ conversionPreview() }}</dd>
+              <div class="aside-metric-row">
+                <dt>{{ 'stock_adjustment.discrepancy' | translate }}</dt>
+                <dd [class.positive]="discrepancy() > 0" [class.negative]="discrepancy() < 0" [class.muted]="discrepancy() === 0">
+                  {{ discrepancy() > 0 ? '+' : '' }}{{ formatQuantity(discrepancy()) }} {{ selectedUnitLabel() }}
+                </dd>
               </div>
             </dl>
 
-            <app-form-actions
-              [cancelLabel]="'common.cancel' | translate"
-              [submitLabel]="'stock_adjustment.submit_btn' | translate"
-              [disabled]="!canSubmit()"
-              [loading]="submitting()"
-              submitVariant="warning"
-              (cancel)="onCancel()"
-            />
-          </article>
+            <div class="aside-projection" [class.tone-accent]="discrepancy() !== 0">
+              <span class="aside-projection-label">{{ 'stock.movement.resume.after' | translate }}</span>
+              <span class="aside-projection-value">{{ formatQuantity(correctedQuantity()) }} {{ selectedUnitLabel() }}</span>
+              <span class="aside-projection-delta" *ngIf="conversionPreview()">{{ conversionPreview() }}</span>
+            </div>
 
-          <div class="wizard-navigation" *ngIf="currentStep() < 2">
-            <button smpButton variant="secondary" type="button" *ngIf="currentStep() > 0" (click)="previousStep()">
-              {{ 'common.previous' | translate }}
-            </button>
-            <span class="wizard-navigation-spacer"></span>
-            <button smpButton variant="primary" type="button" [disabled]="submitting()" (click)="nextStep()">
-              {{ 'common.next' | translate }}
-            </button>
-          </div>
-        </form>
+            <dl class="aside-meta-list">
+              <div class="aside-meta-item">
+                <dt>{{ 'stock_adjustment.location' | translate }}</dt>
+                <dd>{{ selectedLocationLabel() || '—' }}</dd>
+              </div>
+              <div class="aside-meta-item" *ngIf="motif()">
+                <dt>{{ 'stock_adjustment.motif' | translate }}</dt>
+                <dd>{{ ('stock_adjustment.motif_' + motif().toLowerCase()) | translate }}</dd>
+              </div>
+              <div class="aside-meta-item" *ngIf="referenceNumber().trim()">
+                <dt>{{ 'stock_adjustment.reference' | translate }}</dt>
+                <dd>{{ referenceNumber().trim() }}</dd>
+              </div>
+            </dl>
+          </aside>
+        </div>
       </section>
     </ng-container>
 
     <section class="smp-card success-panel" *ngIf="lastMovementId()">
-      <div>
-        <strong>{{ 'stock_adjustment.success_title' | translate }}</strong>
-        <p>{{ 'stock_adjustment.success_desc' | translate: { id: lastMovementId() } }}</p>
+      <div class="success-copy">
+        <span class="success-icon" aria-hidden="true">
+          <smp-icon name="check-circle-2" size="sm" />
+        </span>
+        <div>
+          <strong>{{ 'stock_adjustment.success_title' | translate }}</strong>
+          <p>{{ 'stock_adjustment.success_desc' | translate: { id: lastMovementId() } }}</p>
+        </div>
       </div>
       <div class="success-actions">
-        <a class="smp-action-primary smp-action-sm" routerLink="/app/stock/audit">
-          {{ 'stock_adjustment.view_in_audit' | translate }}
+        <a smpButton variant="primary" size="sm" routerLink="/app/stock/audit">
+          <smp-icon name="history" size="xs" />
+          <span>{{ 'stock_adjustment.view_in_audit' | translate }}</span>
         </a>
         <button smpButton variant="secondary" size="sm" type="button" (click)="resetForNew()">
-          {{ 'stock_adjustment.new_adjustment' | translate }}
+          <smp-icon name="plus" size="xs" />
+          <span>{{ 'stock_adjustment.new_adjustment' | translate }}</span>
         </button>
       </div>
     </section>
@@ -373,24 +472,67 @@ const ADJUSTMENT_MOTIFS = [
   `,
   styleUrls: ['../shared/stock-workflow-shared.css'],
   styles: [`
-    :host { --smp-step-accent: var(--smp-warning); --smp-step-accent-soft: var(--smp-warning-soft); }
-    .product-context-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--smp-border-soft); padding-bottom: 12px; }
-    .product-context-row .product-context { border-bottom: none; padding-bottom: 0; }
-    .adj-compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-    .adj-metric { border: 1px solid var(--smp-border); border-radius: 8px; padding: 12px; background: var(--smp-surface-soft); display: grid; gap: 4px; }
-    .adj-metric span { font-size: var(--smp-text-xs); font-weight: 700; color: var(--smp-muted); text-transform: uppercase; }
-    .adj-metric strong { font-size: 1.25rem; font-weight: 800; }
-    .adj-metric.positive { background: var(--smp-success-soft); border-color: color-mix(in srgb, var(--smp-success) 35%, var(--smp-border)); }
-    .adj-metric.positive strong { color: var(--smp-success-deep); }
-    .adj-metric.negative { background: var(--smp-danger-soft); border-color: color-mix(in srgb, var(--smp-danger) 35%, var(--smp-border)); }
+    :host { --smp-step-accent: var(--smp-warning-deep, var(--smp-warning)); --smp-step-accent-soft: var(--smp-warning-soft); }
+    .adj-compare-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--smp-space-3); }
+    .adj-metric {
+      border: 1px solid var(--smp-border);
+      border-radius: var(--smp-radius-sm, 8px);
+      padding: var(--smp-space-3);
+      background: var(--smp-surface-soft);
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+    }
+    .adj-metric span {
+      font-size: var(--smp-text-xs);
+      font-weight: 650;
+      color: var(--smp-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    .adj-metric strong {
+      font-size: 1.2rem;
+      font-weight: 750;
+      font-variant-numeric: tabular-nums;
+      color: var(--smp-text);
+      line-height: 1.2;
+      overflow-wrap: anywhere;
+    }
+    .adj-metric strong small { font-size: var(--smp-text-xs); font-weight: 600; color: var(--smp-muted); }
+    .adj-metric.positive {
+      background: var(--smp-success-soft);
+      border-color: var(--smp-success-border, color-mix(in srgb, var(--smp-success) 35%, var(--smp-border)));
+    }
+    .adj-metric.positive strong { color: var(--smp-success-text, var(--smp-success-deep)); }
+    .adj-metric.negative {
+      background: var(--smp-danger-soft);
+      border-color: var(--smp-danger-border, color-mix(in srgb, var(--smp-danger) 35%, var(--smp-border)));
+    }
     .adj-metric.negative strong { color: var(--smp-danger); }
     .adj-metric.neutral strong { color: var(--smp-muted); }
-    .adj-textarea { min-height: 78px; resize: vertical; font-weight: 500; }
-    .error-text { color: var(--smp-danger); }
-    .success-panel { max-width: 720px; margin-top: 16px; padding: 16px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; border-inline-start: 4px solid var(--smp-success); }
-    .success-panel p { margin: 4px 0 0; font-size: var(--smp-text-sm); color: var(--smp-muted); }
-    .success-actions { display: flex; gap: 8px; flex-wrap: wrap; }
-    @media (max-width: 600px) { .adj-compare-grid { grid-template-columns: 1fr; } }
+    .adj-metric.projected {
+      background: var(--smp-warning-soft);
+      border-color: var(--smp-warning-border, color-mix(in srgb, var(--smp-warning) 35%, var(--smp-border)));
+    }
+    .adj-textarea { min-height: 82px; resize: vertical; font-weight: 500; }
+    .success-panel {
+      max-width: 1120px;
+      margin-top: var(--smp-space-4);
+      padding: var(--smp-space-4) var(--smp-space-5);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: var(--smp-space-3);
+      border: 1px solid var(--smp-success-border, var(--smp-border));
+      border-radius: var(--smp-radius-md, 10px);
+      background: var(--smp-success-soft);
+    }
+    .success-copy { display: flex; align-items: center; gap: var(--smp-space-3); }
+    .success-icon { color: var(--smp-success-text, var(--smp-success)); flex-shrink: 0; }
+    .success-panel p { margin: 2px 0 0; font-size: var(--smp-text-sm); color: var(--smp-text-secondary, var(--smp-muted)); }
+    .success-actions { display: flex; gap: var(--smp-space-2); flex-wrap: wrap; }
+    @media (max-width: 680px) { .adj-compare-grid { grid-template-columns: minmax(0, 1fr); } }
   `],
 })
 export class StockAdjustmentPage implements OnInit {
@@ -636,6 +778,10 @@ export class StockAdjustmentPage implements OnInit {
     if (this.submitting()) return;
     this.wizardError.set(null);
     this.currentStep.update(s => Math.max(0, s - 1));
+    setTimeout(() => {
+      const h = this.hostElement?.nativeElement.querySelector('.workflow-step h2') as HTMLElement | null;
+      h?.focus();
+    });
   }
 
   onCancel(): void {

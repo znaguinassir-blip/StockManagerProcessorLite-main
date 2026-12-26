@@ -18,6 +18,7 @@ import { InventoryDifferenceChipComponent } from '../../components/inventory-dif
 import { InventoryNavComponent } from '../../components/inventory-nav/inventory-nav.component';
 import { SmpButtonComponent } from '@shared/ui/smp-button.component';
 import { SmpIconComponent } from '@shared/ui/smp-icon.component';
+import { SmpPaginationComponent } from '@shared/ui/smp-pagination.component';
 
 @Component({
   selector: 'app-inventory-session-list',
@@ -28,6 +29,7 @@ import { SmpIconComponent } from '@shared/ui/smp-icon.component';
     PageHeaderComponent, SkeletonListComponent, ErrorStateComponent,
     InventoryStatusBadgeComponent, InventoryDifferenceChipComponent,
     InventoryNavComponent, SmpButtonComponent, SmpIconComponent,
+    SmpPaginationComponent,
   ],
   template: `
     <app-page-header
@@ -289,42 +291,15 @@ import { SmpIconComponent } from '@shared/ui/smp-icon.component';
       </section>
     }
 
-    @if (store.pagination().total > store.pagination().size) {
-      <nav class="session-pagination" [attr.aria-label]="'inventory.session.pagination' | translate">
-        <span class="pagination-summary">
-          {{ 'inventory.session.page_summary' | translate:{ from: pageStart(), to: pageEnd(), total: store.pagination().total } }}
-        </span>
-        <div class="pagination-controls">
-          <button
-            smpButton
-            variant="secondary"
-            size="sm"
-            type="button"
-            [attr.aria-label]="'shared.data_table_prev' | translate"
-            [disabled]="store.pagination().page <= 0 || store.loading()"
-            (click)="goToPage(store.pagination().page - 1)"
-          >
-            <smp-icon name="arrow-left" size="xs" [rtlFlip]="true" />
-            {{ 'shared.data_table_prev' | translate }}
-          </button>
-          <span class="pagination-page" aria-live="polite">
-            {{ 'shared.data_table_page' | translate:{ page: store.pagination().page + 1, total: pageCount() } }}
-          </span>
-          <button
-            smpButton
-            variant="secondary"
-            size="sm"
-            type="button"
-            [attr.aria-label]="'shared.data_table_next' | translate"
-            [disabled]="store.pagination().page + 1 >= pageCount() || store.loading()"
-            (click)="goToPage(store.pagination().page + 1)"
-          >
-            {{ 'shared.data_table_next' | translate }}
-            <smp-icon name="arrow-right" size="xs" [rtlFlip]="true" />
-          </button>
-        </div>
-      </nav>
-    }
+    <app-smp-pagination
+      [page]="store.pagination().page"
+      [totalPages]="pageCount()"
+      [totalElements]="store.pagination().total"
+      [pageSize]="store.pagination().size"
+      [loading]="store.loading()"
+      [ariaLabel]="'inventory.session.pagination' | translate"
+      (pageChange)="goToPage($event)"
+    />
 
     @if (cancelTarget()) {
       <div class="modal-overlay" (click)="closeCancelModal()">

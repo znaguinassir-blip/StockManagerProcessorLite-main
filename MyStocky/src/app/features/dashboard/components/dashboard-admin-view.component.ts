@@ -296,9 +296,10 @@ interface FinancialSummaryMetric {
     </div>
   `,
   styles: [`
-    .dashboard-sections{display:grid;gap:20px}
-    .dashboard-row-split{display:grid;grid-template-columns:1fr 1fr;gap:20px}
-    .role-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:14px;padding:14px;border-radius:12px;background:var(--smp-surface-soft)}
+    .dashboard-sections{display:grid;gap:20px;min-width:0}
+    .dashboard-row-split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;min-width:0}
+    .dashboard-row-split>*{min-width:0}
+    .role-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:14px;padding:14px;border-radius:12px;background:var(--smp-surface-soft)}
     .role-strip>div{display:flex;gap:var(--smp-space-2);align-items:center}
     .role-strip span{display:block;font-size:var(--smp-text-xs);color:var(--smp-muted)}
     .role-icon-box{width:36px;height:36px;display:grid;place-items:center;border-radius:10px;background:var(--smp-surface-raised);flex-shrink:0}
@@ -336,7 +337,7 @@ interface FinancialSummaryMetric {
     .bar-track{height:7px;border-radius:999px;background:var(--smp-border);overflow:hidden}
     .bar-progress{height:100%;border-radius:999px;background:var(--smp-primary);transition:width .8s cubic-bezier(.22,1,.36,1)}
     .bar-progress.stock{background:linear-gradient(90deg,var(--smp-success),var(--smp-primary))}
-    :host-context(html.rtl) .bar-progress.stock{background:linear-gradient(-90deg,var(--smp-success),var(--smp-primary))}
+    :host-context(html.rtl) .bar-progress.stock,:host-context(html[dir="rtl"]) .bar-progress.stock{background:linear-gradient(-90deg,var(--smp-success),var(--smp-primary))}
     .bar-hint{font-size:var(--smp-text-xs);color:var(--smp-muted)}
     .info-btn{background:var(--smp-surface-soft);border:1px solid var(--smp-border);border-radius:10px;padding:6px;cursor:pointer;color:var(--smp-muted);transition:all .15s;min-width:40px;min-height:40px;display:inline-flex;align-items:center;justify-content:center}
     .info-btn:hover{background:var(--smp-primary-soft);color:var(--smp-primary)}
@@ -348,7 +349,7 @@ interface FinancialSummaryMetric {
     .top5-info span{font-size:var(--smp-text-xs);color:var(--smp-muted);font-weight:600;font-variant-numeric:tabular-nums}
     .top5-bar-track{grid-column:1/-1;height:6px;border-radius:999px;background:var(--smp-border);overflow:hidden}
     .top5-bar-fill{height:100%;border-radius:999px;background:linear-gradient(90deg,var(--smp-success),var(--smp-primary));transition:width .8s cubic-bezier(.22,1,.36,1)}
-    :host-context(html.rtl) .top5-bar-fill {background:linear-gradient(-90deg,var(--smp-success),var(--smp-primary))}
+    :host-context(html.rtl) .top5-bar-fill,:host-context(html[dir="rtl"]) .top5-bar-fill{background:linear-gradient(-90deg,var(--smp-success),var(--smp-primary))}
     .alerts-card{overflow:hidden}
     .alerts-table-wrapper{overflow-x:auto}
     .alerts-table{width:100%;border-collapse:collapse;font-size:.85rem}
@@ -384,8 +385,9 @@ interface FinancialSummaryMetric {
     .finance-metric strong{font-size:clamp(1rem,1.8vw,1.25rem);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
     .finance-metric small{color:var(--smp-muted);font-size:var(--smp-text-xs)}
     .finance-badge{width:max-content;padding:3px 8px;border-radius:999px;background:var(--smp-warning-soft);color:var(--smp-warning);font-size:var(--smp-text-xs);font-weight:700}
-    @media(max-width:960px){.dashboard-row-split{grid-template-columns:1fr}.sessions-kpi-grid.four-col{grid-template-columns:repeat(2,minmax(0,1fr))}}
-    @media(max-width:560px){.finance-head{flex-direction:column}.finance-grid{grid-template-columns:1fr}}
+    @media(max-width:1023px){.dashboard-row-split{grid-template-columns:minmax(0,1fr)}.sessions-kpi-grid.four-col{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:680px){.role-strip{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:560px){.finance-head{flex-direction:column}.finance-grid{grid-template-columns:minmax(0,1fr)}}
   `],
 })
 export class DashboardAdminViewComponent {
